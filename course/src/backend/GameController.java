@@ -17,6 +17,16 @@ public class GameController {
     private Move lastMove = null;                  // последний сделанный ход (для подсветки)
     private final MoveList tempMoves = new MoveList();  // рабочий список ходов
 
+    // ---------- Режим «Задачи» ----------
+    public static final int PUZZLE_RUNNING = 0;    // задача решается
+    public static final int PUZZLE_SOLVED = 1;     // задача решена
+    public static final int PUZZLE_FAILED = 2;     // задача не решена (ходы кончились или всё потеряно)
+
+    private Puzzle puzzle = null;                  // текущая задача (null, если играем обычную партию)
+    private int puzzleOutcome = PUZZLE_RUNNING;    // чем кончилась задача
+    private int puzzleMoves = 0;                   // сколько ходов уже сделал человек
+    private int puzzleCaptures = 0;                // сколько гусей съела лиса (ходы человека)
+
     public GameController() {
         newGame(true, false, 5);
     }
@@ -32,7 +42,40 @@ public class GameController {
         stackSize = 0;
         result = GameRules.RESULT_NONE;
         lastMove = null;
+        puzzle = null;
+        puzzleOutcome = PUZZLE_RUNNING;
         ai.forgetHistory();
+    }
+
+    // Начинает задачу. Человек играет за ту сторону, которой дана задача, соперника ведёт компьютер.
+    public void newPuzzle(Puzzle task, int depth) {
+        state = task.createState();
+        isHuman[GameRules.PLAYER_GEESE] = task.geeseHuman;
+        isHuman[GameRules.PLAYER_FOX] = !task.geeseHuman;
+        aiDepth = depth;
+        stackSize = 0;
+        result = GameRules.RESULT_NONE;
+        lastMove = null;
+        puzzle = task;
+        puzzleOutcome = PUZZLE_RUNNING;
+        puzzleMoves = 0;
+        puzzleCaptures = 0;
+        ai.forgetHistory();
+    }
+
+    public boolean isPuzzle() { return puzzle != null; }
+    public Puzzle getPuzzle() { return puzzle; }
+    public int getPuzzleOutcome() { return puzzleOutcome; }
+    public int getPuzzleCaptures() { return puzzleCaptures; }
+
+    // Сколько ходов ещё осталось у человека.
+    public int getPuzzleMovesLeft() {
+        return puzzle == null ? 0 : Math.max(0, puzzle.movesLimit - puzzleMoves);
+    }
+
+    // Конец партии по времени: проиграл тот, чей ход (loser: PLAYER_GEESE или PLAYER_FOX).
+    public void endByTimeout(int loser) {
+        result = loser == GameRules.PLAYER_FOX ? GameRules.RESULT_GEESE_WIN : GameRules.RESULT_FOX_WINS;
     }
 
     // Меняет глубину поиска во время игры.
@@ -55,7 +98,7 @@ public class GameController {
     }
 
     public boolean isGameOver() {
-        return result != GameRules.RESULT_NONE;
+        return result != GameRules.RESULT_NONE || puzzleOutcome != PUZZLE_RUNNING;
     }
 
     // Сейчас ход человека?
@@ -170,8 +213,8 @@ public class GameController {
     // Возвращает лучший ход для игрока, чей сейчас ход (или null, если подсказывать нечего).
     // Для постановки лисы лучше использовать getFoxStartHint.
     public Move getHintMove() {
-        if (isGameOver() || !state.isFoxPlaced()) {
-            return null;
+        if (isGameOver() || !state.isFoxPlaced() || puzzle != null) {
+            return null;     // в задачах подсказок нет: думайте сами
         }
         return ai.chooseMove(state, HINT_DEPTH);
     }
@@ -188,6 +231,9 @@ public class GameController {
 
     // Можно ли отменить ход? Против компьютера отменяются сразу два хода (свой и компьютера).
     public boolean canUndo() {
+        if (puzzle != null) {
+            return false;    // в задачах ход не отменить: есть кнопка «Заново»
+        }
         boolean twoHumans = isHuman[0] && isHuman[1];
         if (twoHumans) {
             return stackSize >= 1;
@@ -212,12 +258,42 @@ public class GameController {
 
     // Выполняет ход: меняет состояние, кладёт ход в стек, запоминает позицию для компьютера.
     private void applyMove(Move move) {
+        // Кто ходит: после makeMove ход перейдёт к сопернику, поэтому запоминаем до хода.
+        boolean humanMoves = isHuman[state.getCurrentPlayer()];
         state.makeMove(move);
         moveStack[stackSize] = move;
         stackSize++;
         ai.remember(state);
         lastMove = move;
         updateResult();
+        if (puzzle != null && humanMoves) {
+            puzzleMoves++;
+            if (move.isCapture() && !puzzle.geeseHuman) {
+                puzzleCaptures++;
+            }
+        }
+        checkPuzzle();
+    }
+
+    // Проверяет, решена ли задача или уже ясно, что не решена.
+    private void checkPuzzle() {
+        if (puzzle == null || puzzleOutcome != PUZZLE_RUNNING) {
+            return;
+        }
+        boolean outOfMoves = puzzleMoves >= puzzle.movesLimit;
+        if (puzzle.geeseHuman) {
+            if (result == GameRules.RESULT_GEESE_WIN) {
+                puzzleOutcome = PUZZLE_SOLVED;          // лиса заперта
+            } else if (result != GameRules.RESULT_NONE || outOfMoves) {
+                puzzleOutcome = PUZZLE_FAILED;
+            }
+        } else {
+            if (puzzleCaptures >= puzzle.captureGoal) {
+                puzzleOutcome = PUZZLE_SOLVED;          // съели нужное число гусей
+            } else if (result != GameRules.RESULT_NONE || outOfMoves) {
+                puzzleOutcome = PUZZLE_FAILED;
+            }
+        }
     }
 
     // Пересчитывает результат партии.

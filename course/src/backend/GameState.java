@@ -66,6 +66,36 @@ public class GameState {
         moveCount = 0;
     }
 
+    // Создаёт позицию из текста. Нужна для задач: там фигуры стоят в заданных местах.
+    // rows — 7 строк по 7 символов: '.' пустая клетка, 'G' гусь, 'F' лиса, '#' клетки нет (углы).
+    // player — кто ходит первым: PLAYER_GEESE или PLAYER_FOX.
+    public static GameState fromRows(String[] rows, int player) {
+        Board board = new Board();
+        int foxRow = -1;
+        int foxCol = -1;
+        int geeseCount = 0;
+        long hash = 0;
+        for (int row = 0; row < GameRules.BOARD_SIZE; row++) {
+            for (int col = 0; col < GameRules.BOARD_SIZE; col++) {
+                char letter = rows[row].charAt(col);
+                if (letter == 'G') {
+                    board.set(row, col, GameRules.GOOSE);
+                    geeseCount++;
+                    hash ^= KEYS[row][col][1];
+                } else if (letter == 'F') {
+                    board.set(row, col, GameRules.FOX);
+                    foxRow = row;
+                    foxCol = col;
+                    hash ^= KEYS[row][col][0];
+                }
+            }
+        }
+        if (player == GameRules.PLAYER_FOX) {
+            hash ^= TURN_KEY;   // число TURN_KEY включено в хэш, когда ходит лиса
+        }
+        return new GameState(board, foxRow, foxCol, geeseCount, player, 0, hash);
+    }
+
     // Приватный конструктор для copy(): просто переписывает все поля.
     private GameState(Board board, int foxRow, int foxCol, int geeseCount,
                       int currentPlayer, int moveCount, long hash) {

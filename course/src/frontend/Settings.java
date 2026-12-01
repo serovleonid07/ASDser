@@ -12,7 +12,9 @@ import java.io.IOException;
 //   строка 1: номер темы (0 день, 1 вечер, 2 зима);
 //   строка 2: девять чисел: для каждой сложности (лёгкая, средняя, сложная) побед, поражений, ничьих
 //             (партии «человек против компьютера»);
-//   строка 3: три числа для партий «человек против человека»: победы гусей, победы лисы, ничьи.
+//   строка 3: три числа для партий «человек против человека»: победы гусей, победы лисы, ничьи;
+//   строка 4: решённые задачи (одно число, в котором каждый бит — одна задача);
+//   строка 5: время на ход в партии двух игроков в секундах (0 — без ограничения).
 // Все поля и методы статические, поэтому класс можно вызывать из любого места программы.
 public class Settings {
     public static final int THEME_DAY = 0;
@@ -36,6 +38,8 @@ public class Settings {
     private static int theme = THEME_DAY;
     private static final int[][] stats = new int[LEVELS][3];   // stats[сложность][победа/поражение/ничья]
     private static final int[] humanStats = new int[3];   // партии двух людей: гуси, лиса, ничьи
+    private static int solvedMask = 0;      // решённые задачи: бит номер i равен 1, если задача i решена
+    private static int turnSeconds = 0;      // время на ход для двух игроков (0 = без таймера)
     private static boolean loaded = false;
 
     // ---------- Тема ----------
@@ -77,6 +81,32 @@ public class Settings {
         return humanStats[kind];
     }
 
+    // ---------- Задачи ----------
+
+    public static boolean isPuzzleSolved(int index) {
+        load();
+        return (solvedMask & (1 << index)) != 0;
+    }
+
+    public static void setPuzzleSolved(int index) {
+        load();
+        solvedMask |= 1 << index;
+        save();
+    }
+
+    // ---------- Таймер хода ----------
+
+    public static int getTurnSeconds() {
+        load();
+        return turnSeconds;
+    }
+
+    public static void setTurnSeconds(int seconds) {
+        load();
+        turnSeconds = seconds;
+        save();
+    }
+
     // Обнуляет статистику.
     public static void resetStats() {
         load();
@@ -105,7 +135,9 @@ public class Settings {
         try (BufferedReader reader = new BufferedReader(new FileReader(FILE))) {
             String line1 = reader.readLine();
             String line2 = reader.readLine();
-            String line3 = reader.readLine();   // может отсутствовать в старом файле
+            String line3 = reader.readLine();   // строки 3-5 могут отсутствовать в старом файле
+            String line4 = reader.readLine();
+            String line5 = reader.readLine();
             int newTheme = Integer.parseInt(line1.trim());
             String[] parts = line2.trim().split(" ");
             int[][] newStats = new int[LEVELS][3];
@@ -119,7 +151,11 @@ public class Settings {
                     newHuman[i] = Integer.parseInt(humanParts[i]);
                 }
             }
+            int newMask = line4 == null ? 0 : Integer.parseInt(line4.trim());
+            int newSeconds = line5 == null ? 0 : Integer.parseInt(line5.trim());
             // Всё прочиталось: применяем.
+            solvedMask = newMask;
+            turnSeconds = newSeconds;
             humanStats[0] = newHuman[0];
             humanStats[1] = newHuman[1];
             humanStats[2] = newHuman[2];
@@ -146,6 +182,8 @@ public class Settings {
             }
             text.append("\n");
             text.append(humanStats[0]).append(" ").append(humanStats[1]).append(" ").append(humanStats[2]).append("\n");
+            text.append(solvedMask).append("\n");
+            text.append(turnSeconds).append("\n");
             writer.write(text.toString());
         } catch (IOException e) {
             // не страшно

@@ -36,6 +36,17 @@ public class GameWindow extends JFrame {
     private final JLabel statusLabel = new JLabel();
     private final Timer computerTimer;          // таймер: даёт окну перерисоваться перед ходом компьютера
     private int depth = DEPTH_MEDIUM;           // выбранный уровень сложности
+    private int puzzleIndex = -1;               // номер текущей задачи (-1: идёт обычная партия)
+    private static final int PUZZLE_DEPTH = 3;  // глубина поиска соперника в задачах
+
+    // Таймер хода (только партия двух игроков).
+    private int turnSeconds = 0;                // сколько секунд даётся на ход (0: без таймера)
+    private long turnDeadline = 0;              // когда время выйдет (миллисекунды системных часов)
+    private long turnKey = -1;                  // номер текущего хода: по нему видим, что ход сменился
+    private long pausedLeft = -1;               // сколько оставалось, когда поставили на паузу (-1: не на паузе)
+    private boolean timedOut = false;           // партия кончилась из-за времени
+    private final TurnBar turnBar = new TurnBar();
+    private final Timer turnTimer = new Timer(100, e -> turnTick());
     private boolean statsRecorded = false;      // записали ли уже итог партии в статистику
     private boolean resultShown = false;        // показали ли уже сообщение об окончании партии
 
@@ -65,13 +76,28 @@ public class GameWindow extends JFrame {
         gamePanel.add(boardPanel, BorderLayout.CENTER);
         statusLabel.setFont(statusLabel.getFont().deriveFont(Font.PLAIN, 14f));
         statusLabel.setBorder(new EmptyBorder(8, 12, 8, 12));
-        gamePanel.add(statusLabel, BorderLayout.SOUTH);
+        JPanel south = new JPanel(new BorderLayout());     // внизу: полоска времени и строка состояния
+        turnBar.setVisible(false);
+        south.add(turnBar, BorderLayout.NORTH);
+        south.add(statusLabel, BorderLayout.CENTER);
+        gamePanel.add(south, BorderLayout.SOUTH);
 
         // Карточка «меню».
         menuPanel = new MenuPanel(new MenuPanel.Listener() {
             @Override
             public void onStart(boolean geeseHuman, boolean foxHuman, int chosenDepth) {
                 startFromMenu(geeseHuman, foxHuman, chosenDepth);
+            }
+
+            @Override
+            public void onStartTwoPlayers(int seconds) {
+                Settings.setTurnSeconds(seconds);
+                startNewGame(true, true);
+            }
+
+            @Override
+            public void onStartPuzzle(int index) {
+                startPuzzle(index);
             }
 
             @Override
@@ -107,6 +133,9 @@ public class GameWindow extends JFrame {
         game.add(menuItem("Новая игра: я за гусей", KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), () -> startNewGame(true, false)));
         game.add(menuItem("Новая игра: я за лису", KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0), () -> startNewGame(false, true)));
         game.add(menuItem("Новая игра: два игрока", KeyStroke.getKeyStroke(KeyEvent.VK_F4, 0), () -> startNewGame(true, true)));
+        game.addSeparator();
+        game.add(menuItem("Задача заново", KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), this::restartPuzzle));
+        game.add(menuItem("Список задач", null, this::showPuzzleList));
         game.addSeparator();
         game.add(menuItem("Подсказка", KeyStroke.getKeyStroke(KeyEvent.VK_H, 0), boardPanel::showHint));
         game.add(menuItem("Отменить ход", KeyStroke.getKeyStroke(KeyEvent.VK_Z, ctrl), this::undo));
@@ -174,6 +203,11 @@ public class GameWindow extends JFrame {
         computerTimer.stop();
         lastGeeseHuman = geeseHuman;
         lastFoxHuman = foxHuman;
+        puzzleIndex = -1;
+        turnSeconds = (geeseHuman && foxHuman) ? Settings.getTurnSeconds() : 0;   // таймер только для двух людей
+        turnKey = -1;
+        pausedLeft = -1;
+        timedOut = false;
         showGame();
         controller.newGame(geeseHuman, foxHuman, depth);
         boardPanel.stopAnimation();
@@ -194,9 +228,130 @@ public class GameWindow extends JFrame {
         startNewGame(geeseHuman, foxHuman);
     }
 
+    // ---------- Задачи ----------
+
+    // Начинает задачу с номером index.
+    private void startPuzzle(int index) {
+        computerTimer.stop();
+        puzzleIndex = index;
+        Puzzle puzzle = PuzzleBook.get(index);
+        lastGeeseHuman = puzzle.geeseHuman;
+        lastFoxHuman = !puzzle.geeseHuman;
+        turnSeconds = 0;                 // в задачах таймера нет
+        turnKey = -1;
+        pausedLeft = -1;
+        timedOut = false;
+        showGame();
+        controller.newPuzzle(puzzle, PUZZLE_DEPTH);
+        boardPanel.stopAnimation();
+        boardPanel.clearSelection();
+        resultShown = false;
+        statsRecorded = false;
+        boardPanel.repaint();
+        afterChange();
+    }
+
+    // «Задача заново»: начинает ту же задачу сначала (если сейчас не задача, ничего не делает).
+    private void restartPuzzle() {
+        if (puzzleIndex >= 0) {
+            startPuzzle(puzzleIndex);
+        }
+    }
+
+    // Возвращает в меню, на страницу со списком задач.
+    private void showPuzzleList() {
+        showMenu();
+        menuPanel.showPuzzles();
+    }
+
+    // Окно после задачи: решена или нет, и что делать дальше.
+    private void showPuzzleDialog() {
+        boolean solved = controller.getPuzzleOutcome() == GameController.PUZZLE_SOLVED;
+        boolean hasNext = puzzleIndex + 1 < PuzzleBook.count();
+        String[] options;
+        String message;
+        if (solved) {
+            message = "Задача решена!";
+            options = hasNext ? new String[]{"Следующая задача", "К списку задач"} : new String[]{"К списку задач"};
+        } else {
+            message = "Не получилось. Цель: " + controller.getPuzzle().goalText() + ".";
+            options = new String[]{"Попробовать снова", "К списку задач"};
+        }
+        int choice = JOptionPane.showOptionDialog(this, message, solved ? "Отлично!" : "Задача не решена",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
+        if (choice < 0) {
+            return;     // окно закрыли крестиком: остаёмся на доске
+        }
+        if (options[choice].equals("Следующая задача")) {
+            startPuzzle(puzzleIndex + 1);
+        } else if (options[choice].equals("Попробовать снова")) {
+            startPuzzle(puzzleIndex);
+        } else {
+            showPuzzleList();
+        }
+    }
+
+    // ---------- Таймер хода ----------
+
+    // Вызывается после каждого изменения: включает таймер, если ход перешёл к другому игроку.
+    private void updateTurnTimer() {
+        boolean timed = turnSeconds > 0 && puzzleIndex < 0 && lastGeeseHuman && lastFoxHuman;
+        turnBar.setVisible(timed);
+        if (!timed || controller.isGameOver()) {
+            turnTimer.stop();
+            return;
+        }
+        // Номер хода: если он изменился, начинаем отсчёт заново.
+        long key = controller.getMoveCount() * 4L + controller.getActivePlayer() * 2L
+                + (controller.needFoxPlacement() ? 1 : 0);
+        if (key != turnKey) {
+            turnKey = key;
+            turnDeadline = System.currentTimeMillis() + turnSeconds * 1000L;
+        }
+        if (pausedLeft < 0 && !turnTimer.isRunning()) {
+            turnTimer.start();
+        }
+        turnBar.setTime(turnDeadline - System.currentTimeMillis(), turnSeconds * 1000L);
+    }
+
+    // Вызывается таймером каждые 0,1 с: обновляет полоску, а когда время вышло, объявляет проигрыш.
+    private void turnTick() {
+        long left = turnDeadline - System.currentTimeMillis();
+        turnBar.setTime(left, turnSeconds * 1000L);
+        if (left <= 0) {
+            turnTimer.stop();
+            timedOut = true;
+            controller.endByTimeout(controller.getActivePlayer());   // проиграл тот, чей ход
+            boardPanel.clearSelection();
+            boardPanel.repaint();
+            afterChange();
+        }
+    }
+
+    // Пауза таймера (когда открыли окно статистики, правил и т.п.).
+    private void pauseTurnTimer() {
+        if (turnTimer.isRunning()) {
+            pausedLeft = Math.max(1, turnDeadline - System.currentTimeMillis());
+            turnTimer.stop();
+        }
+    }
+
+    // Продолжение таймера после паузы: время идёт с того места, где остановились.
+    private void resumeTurnTimer() {
+        if (pausedLeft >= 0) {
+            turnDeadline = System.currentTimeMillis() + pausedLeft;
+            pausedLeft = -1;
+            if (!controller.isGameOver()) {
+                turnTimer.start();
+            }
+        }
+    }
+
     // Показывает стартовое меню. Партия, которая шла, просто остаётся позади.
     private void showMenu() {
         computerTimer.stop();
+        turnTimer.stop();
+        pausedLeft = -1;
         setJMenuBar(null);
         setCursor(Cursor.getDefaultCursor());
         rootCards.show(root, "menu");
@@ -261,12 +416,14 @@ public class GameWindow extends JFrame {
     // Показывает статистику. Компьютер на это время не ходит.
     private void showStats() {
         computerTimer.stop();
+        pauseTurnTimer();
         rootCards.show(root, "stats");
         statsPanel.refresh();
     }
 
     // Возвращает из статистики в игру.
     private void closeStats() {
+        resumeTurnTimer();
         rootCards.show(root, "game");
         boardPanel.requestFocusInWindow();
         if (controller.isComputerTurn()) {
@@ -278,6 +435,7 @@ public class GameWindow extends JFrame {
     private void undo() {
         if (controller.canUndo() && !computerTimer.isRunning()) {
             controller.undo();
+            timedOut = false;
             boardPanel.stopAnimation();
             boardPanel.clearSelection();
             resultShown = false;
@@ -288,6 +446,7 @@ public class GameWindow extends JFrame {
 
     // Вызывается после любого изменения: обновляет строку состояния и запускает компьютер, если его ход.
     private void afterChange() {
+        updateTurnTimer();
         updateStatus();
         updateCursor();
         if (controller.isComputerTurn()) {
@@ -307,6 +466,10 @@ public class GameWindow extends JFrame {
         if (!controller.isGameOver()) {
             return;   // за это время успели начать новую игру или отменить ход
         }
+        if (puzzleIndex >= 0) {
+            showPuzzleDialog();
+            return;
+        }
         String[] options = {"Играть снова", "В главное меню"};
         int choice = JOptionPane.showOptionDialog(this, resultText(), "Игра окончена",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
@@ -324,6 +487,12 @@ public class GameWindow extends JFrame {
             return;
         }
         statsRecorded = true;
+        if (puzzleIndex >= 0) {        // задача: запоминаем только решённые
+            if (controller.getPuzzleOutcome() == GameController.PUZZLE_SOLVED) {
+                Settings.setPuzzleSolved(puzzleIndex);
+            }
+            return;
+        }
         int result = controller.getResult();
         if (lastGeeseHuman && lastFoxHuman) {         // два человека
             if (result == GameRules.RESULT_GEESE_WIN) {
@@ -375,6 +544,10 @@ public class GameWindow extends JFrame {
 
     // Обновляет строку состояния.
     private void updateStatus() {
+        if (controller.isPuzzle()) {
+            updatePuzzleStatus();
+            return;
+        }
         GameState state = controller.getState();
         String text;
         if (controller.isGameOver()) {
@@ -396,9 +569,33 @@ public class GameWindow extends JFrame {
         statusLabel.setText(text);
     }
 
+    // Строка состояния в режиме задач.
+    private void updatePuzzleStatus() {
+        Puzzle puzzle = controller.getPuzzle();
+        String text = "Задача " + (puzzleIndex + 1) + " из " + PuzzleBook.count() + ": " + puzzle.goalText();
+        int outcome = controller.getPuzzleOutcome();
+        if (outcome == GameController.PUZZLE_SOLVED) {
+            text = "Задача " + (puzzleIndex + 1) + " решена!";
+        } else if (outcome == GameController.PUZZLE_FAILED) {
+            text += "  |  Не получилось (F5: заново)";
+        } else {
+            if (!puzzle.geeseHuman) {
+                text += "  |  Съедено: " + controller.getPuzzleCaptures() + " из " + puzzle.captureGoal;
+            }
+            text += "  |  Осталось ходов: " + controller.getPuzzleMovesLeft();
+            if (controller.isComputerTurn()) {
+                text += "  (соперник думает...)";
+            }
+        }
+        statusLabel.setText(text);
+    }
+
     // Текст о результате партии.
     private String resultText() {
         int result = controller.getResult();
+        if (timedOut) {
+            return "Время вышло! " + (result == GameRules.RESULT_FOX_WINS ? "Победила лиса." : "Победили гуси.");
+        }
         if (result == GameRules.RESULT_FOX_WINS) {
             return "Победила лиса!";
         }
@@ -410,7 +607,9 @@ public class GameWindow extends JFrame {
 
     // Окно с подробными правилами игры (тот же текст, что и в стартовом меню).
     private void showRules() {
+        pauseTurnTimer();
         RulesPanel.showDialog(this);
+        resumeTurnTimer();
     }
 
     // Окно с описанием управления.
@@ -424,7 +623,10 @@ public class GameWindow extends JFrame {
                 + "  Esc — снять выбор\n"
                 + "  Ctrl+Z — отменить ход\n"
                 + "  F2 / F3 / F4 — новая игра (за гусей / за лису / два игрока)\n"
+                + "  F5 — начать задачу заново\n"
                 + "  F1 — правила";
+        pauseTurnTimer();
         JOptionPane.showMessageDialog(this, text, "Управление", JOptionPane.INFORMATION_MESSAGE);
+        resumeTurnTimer();
     }
 }

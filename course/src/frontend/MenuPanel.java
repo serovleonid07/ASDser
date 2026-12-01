@@ -35,13 +35,21 @@ import javax.swing.border.EmptyBorder;
 //   main     - главная: против компьютера, против человека, правила, выход;
 //   computer - настройки игры против компьютера: за кого играем и какая сложность;
 //   rules    - подробные правила;
-//   stats    - статистика (две вкладки).
+//   stats    - статистика (две вкладки);
+//   puzzles  - список задач;
+//   two      - настройки партии двух игроков (таймер на ход).
 // Управление: мышь, а также стрелки (переход между кнопками), Enter (нажать), Esc (назад).
 public class MenuPanel extends JPanel {
     // Что меню сообщает окну игры.
     public interface Listener {
         // Начать партию. geeseHuman / foxHuman: true, если за эту сторону играет человек.
         void onStart(boolean geeseHuman, boolean foxHuman, int depth);
+
+        // Начать партию двух игроков. turnSeconds: время на ход в секундах, 0 — без таймера.
+        void onStartTwoPlayers(int turnSeconds);
+
+        // Начать задачу с номером index (с нуля).
+        void onStartPuzzle(int index);
 
         // Выйти из программы.
         void onExit();
@@ -51,6 +59,16 @@ public class MenuPanel extends JPanel {
     private static final String PAGE_COMPUTER = "computer";
     private static final String PAGE_RULES = "rules";
     private static final String PAGE_STATS = "stats";
+    private static final String PAGE_PUZZLES = "puzzles";
+    private static final String PAGE_TWO = "two";
+
+    private static final int[] TURN_SECONDS = {0, 15, 30, 60};   // варианты времени на ход
+    private static final String[] TURN_NAMES = {"Без таймера", "15 с", "30 с", "60 с"};
+    private static final String[] TURN_HINTS = {
+            "Думайте сколько нужно: время на ход не ограничено.",
+            "На каждый ход даётся 15 секунд. Не успели — вы проиграли партию.",
+            "На каждый ход даётся 30 секунд. Не успели — вы проиграли партию.",
+            "На каждый ход даётся 60 секунд. Не успели — вы проиграли партию."};
 
     private static final int[] DEPTHS = {3, 5, 7};   // глубина поиска для лёгкой, средней, сложной
     private static final String[] DEPTH_NAMES = {"Лёгкая", "Средняя", "Сложная"};
@@ -77,6 +95,15 @@ public class MenuPanel extends JPanel {
     private JLabel depthHint;                         // подсказка под сложностью
     private JLabel sideHint;                          // подсказка под выбором стороны
 
+    // Настройки партии двух игроков и список задач.
+    private int turnIndex = 0;                        // выбранный вариант времени на ход
+    private JLabel turnHint;
+    private MenuStyle.Toggle[] turnToggles;
+    private final PuzzleButton[] puzzleButtons = new PuzzleButton[PuzzleBook.count()];
+    private JLabel puzzleSummary;                     // «Решено: 3 из 12»
+    private MenuStyle.Button twoStartButton;
+    private MenuStyle.Button puzzlesFirstButton;
+
     // Кнопки, на которые ставим фокус при показе страницы.
     private MenuStyle.Button mainFirstButton;
     private MenuStyle.Button computerStartButton;
@@ -86,7 +113,7 @@ public class MenuPanel extends JPanel {
     public MenuPanel(Listener listener) {
         this.listener = listener;
         setLayout(new GridBagLayout());          // карточка по центру окна
-        setPreferredSize(new Dimension(640, 676));
+        setPreferredSize(new Dimension(640, 700));
 
         // Карточка: светлый скруглённый прямоугольник с текстом и кнопками.
         JPanel card = new JPanel(new BorderLayout()) {
@@ -103,13 +130,15 @@ public class MenuPanel extends JPanel {
         };
         card.setOpaque(false);
         card.setBorder(new EmptyBorder(14, 18, 14, 18));
-        card.setPreferredSize(new Dimension(580, 620));
+        card.setPreferredSize(new Dimension(580, 650));
 
         pages.setOpaque(false);
         pages.add(createMainPage(), PAGE_MAIN);
         pages.add(createComputerPage(), PAGE_COMPUTER);
         pages.add(createRulesPage(), PAGE_RULES);
         pages.add(statsPanel, PAGE_STATS);
+        pages.add(createPuzzlesPage(), PAGE_PUZZLES);
+        pages.add(createTwoPlayersPage(), PAGE_TWO);
         card.add(pages, BorderLayout.CENTER);
         add(card);
 
@@ -154,8 +183,18 @@ public class MenuPanel extends JPanel {
                 rulesBackButton.requestFocusInWindow();
             } else if (PAGE_STATS.equals(name)) {
                 statsPanel.refresh();
+            } else if (PAGE_PUZZLES.equals(name)) {
+                refreshPuzzles();
+                puzzlesFirstButton.requestFocusInWindow();
+            } else if (PAGE_TWO.equals(name) && twoStartButton != null) {
+                twoStartButton.requestFocusInWindow();
             }
         });
+    }
+
+    // Открывает список задач (например, из меню игры).
+    public void showPuzzles() {
+        showPage(PAGE_PUZZLES);
     }
 
     // Вызывается окном, когда меню снова показывается: открываем главную страницу.
@@ -176,14 +215,15 @@ public class MenuPanel extends JPanel {
 
         BufferedImage picture = PieceImages.load("menu_picture.png");
         if (picture != null) {
-            JLabel pictureLabel = new JLabel(new ImageIcon(MenuStyle.scaleToWidth(picture, 300)));
+            JLabel pictureLabel = new JLabel(new ImageIcon(MenuStyle.scaleToWidth(picture, 250)));
             pictureLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
             page.add(pictureLabel);
         }
         page.add(Box.createVerticalStrut(12));
 
         mainFirstButton = bigButton("Играть против компьютера", () -> showPage(PAGE_COMPUTER));
-        MenuStyle.Button human = bigButton("Играть против человека", () -> listener.onStart(true, true, DEPTHS[depthIndex]));
+        MenuStyle.Button human = bigButton("Играть против человека", () -> showPage(PAGE_TWO));
+        MenuStyle.Button puzzles = bigButton("Задачи", () -> showPage(PAGE_PUZZLES));
         MenuStyle.Button rules = bigButton("Правила игры", () -> showPage(PAGE_RULES));
         MenuStyle.Button exit = bigButton("Выход", listener::onExit);
         // Статистика и смена темы (день, вечер, зима): кнопки такой же ширины, как остальные.
@@ -195,10 +235,12 @@ public class MenuPanel extends JPanel {
             repaint();   // перерисовываем меню с новым фоном
         });
 
-        MenuStyle.Button[] buttons = {mainFirstButton, human, stats, theme, rules, exit};
+        MenuStyle.Button[] buttons = {mainFirstButton, human, puzzles, stats, theme, rules, exit};
         for (MenuStyle.Button b : buttons) {
+            b.setPreferredSize(new Dimension(380, 44));   // на главной странице кнопки пониже, чтобы всё поместилось
+            b.setMaximumSize(new Dimension(380, 44));
             page.add(b);
-            page.add(Box.createVerticalStrut(8));
+            page.add(Box.createVerticalStrut(7));
             installKeys(b);
         }
 
@@ -277,6 +319,150 @@ public class MenuPanel extends JPanel {
             installKeys(level);
         }
         installKeys(computerStartButton);
+        installKeys(back);
+        return page;
+    }
+
+    // ---------- Страница задач ----------
+    private JComponent createPuzzlesPage() {
+        JPanel page = column();
+        page.add(Box.createVerticalGlue());
+        page.add(pageTitle("Задачи"));
+        page.add(Box.createVerticalStrut(6));
+        page.add(hint("Готовая позиция и цель: запереть лису или съесть гусей за несколько ходов. "
+                + "Ход отменить нельзя, подсказок нет."));
+        page.add(Box.createVerticalStrut(10));
+
+        // Сетка кнопок: две колонки.
+        JPanel grid = new JPanel(new java.awt.GridLayout(0, 2, 10, 8));
+        grid.setOpaque(false);
+        for (int i = 0; i < PuzzleBook.count(); i++) {
+            final int index = i;
+            puzzleButtons[i] = new PuzzleButton();
+            puzzleButtons[i].addActionListener(e -> listener.onStartPuzzle(index));
+            grid.add(puzzleButtons[i]);
+            installKeys(puzzleButtons[i]);
+        }
+        puzzlesFirstButton = puzzleButtons[0];
+        grid.setAlignmentX(Component.CENTER_ALIGNMENT);
+        grid.setMaximumSize(new Dimension(420, 6 * 52));
+        page.add(grid);
+        page.add(Box.createVerticalStrut(10));
+
+        puzzleSummary = sectionLabel("");
+        page.add(puzzleSummary);
+        page.add(Box.createVerticalStrut(10));
+        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_MAIN));
+        page.add(back);
+        installKeys(back);
+        page.add(Box.createVerticalGlue());
+        return page;
+    }
+
+    // Обновляет подписи кнопок задач и счётчик решённых.
+    private void refreshPuzzles() {
+        int solved = 0;
+        for (int i = 0; i < puzzleButtons.length; i++) {
+            Puzzle puzzle = PuzzleBook.get(i);
+            boolean done = Settings.isPuzzleSolved(i);
+            if (done) {
+                solved++;
+            }
+            puzzleButtons[i].setSolved(done);
+            puzzleButtons[i].setText((i + 1) + ". " + (puzzle.geeseHuman ? "Гуси" : "Лиса")
+                    + ", " + PuzzleBook.movesText(puzzle.movesLimit));
+        }
+        puzzleSummary.setText("Решено: " + solved + " из " + puzzleButtons.length);
+    }
+
+    // Кнопка задачи: обычная кнопка, но у решённой справа рисуется зелёная галочка.
+    private static class PuzzleButton extends MenuStyle.Button {
+        private boolean solved = false;
+
+        PuzzleButton() {
+            super("");
+            setFont(MenuStyle.font(Font.BOLD, 15));
+            setPreferredSize(new Dimension(205, 44));
+        }
+
+        void setSolved(boolean value) {
+            solved = value;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            super.paintComponent(g0);
+            if (!solved) {
+                return;
+            }
+            Graphics2D g = (Graphics2D) g0.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int x = getWidth() - 4 - 24;
+            int y = (getHeight() - 4 - 18) / 2;
+            g.setColor(new Color(0x2E9E4F));
+            g.fillOval(x, y, 18, 18);
+            g.setColor(Color.WHITE);
+            g.setStroke(new java.awt.BasicStroke(2.4f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+            g.drawLine(x + 4, y + 9, x + 8, y + 13);     // галочка
+            g.drawLine(x + 8, y + 13, x + 14, y + 5);
+            g.dispose();
+        }
+    }
+
+    // ---------- Страница партии двух игроков ----------
+    private JComponent createTwoPlayersPage() {
+        JPanel page = column();
+        page.add(Box.createVerticalGlue());
+        page.add(pageTitle("Два игрока"));
+        page.add(Box.createVerticalStrut(10));
+        page.add(hint("Один играет за гусей, другой за лису. Ходите по очереди за одним компьютером."));
+        page.add(Box.createVerticalStrut(24));
+
+        page.add(sectionLabel("Время на ход:"));
+        page.add(Box.createVerticalStrut(8));
+        turnIndex = 0;
+        for (int i = 0; i < TURN_SECONDS.length; i++) {
+            if (TURN_SECONDS[i] == Settings.getTurnSeconds()) {
+                turnIndex = i;      // вспоминаем прошлый выбор
+            }
+        }
+        turnHint = hint(TURN_HINTS[turnIndex]);
+        ButtonGroup group = new ButtonGroup();
+        turnToggles = new MenuStyle.Toggle[TURN_SECONDS.length];
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+        row.setOpaque(false);
+        for (int i = 0; i < TURN_SECONDS.length; i++) {
+            final int index = i;
+            turnToggles[i] = new MenuStyle.Toggle(TURN_NAMES[i], null);
+            turnToggles[i].setFont(MenuStyle.font(Font.BOLD, 15));
+            turnToggles[i].setPreferredSize(new Dimension(i == 0 ? 140 : 90, 46));
+            group.add(turnToggles[i]);
+            turnToggles[i].addActionListener(e -> {
+                turnIndex = index;
+                setHint(turnHint, TURN_HINTS[index]);
+            });
+            row.add(turnToggles[i]);
+            installKeys(turnToggles[i]);
+        }
+        turnToggles[turnIndex].setSelected(true);
+        row.setAlignmentX(Component.CENTER_ALIGNMENT);
+        row.setMaximumSize(new Dimension(520, 50));
+        page.add(row);
+        page.add(Box.createVerticalStrut(6));
+        page.add(turnHint);
+        page.add(Box.createVerticalStrut(30));
+
+        twoStartButton = bigButton("Начать игру", () -> {
+            Settings.setTurnSeconds(TURN_SECONDS[turnIndex]);
+            listener.onStartTwoPlayers(TURN_SECONDS[turnIndex]);
+        });
+        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_MAIN));
+        page.add(twoStartButton);
+        page.add(Box.createVerticalStrut(10));
+        page.add(back);
+        page.add(Box.createVerticalGlue());
+        installKeys(twoStartButton);
         installKeys(back);
         return page;
     }
