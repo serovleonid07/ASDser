@@ -1,0 +1,51 @@
+name: Build Windows installer
+
+# Собирает установщик FoxAndGeese-Setup.exe на сервере GitHub (Windows).
+# Запускается при каждом пуше в main (если менялась папка course) и вручную кнопкой "Run workflow".
+# Готовый файл: вкладка Actions -> запуск -> Artifacts, а также раздел Releases (релиз "latest").
+on:
+  push:
+    branches: [main]
+    paths:
+      - "course/**"
+      - ".github/workflows/build-installer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Java (JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build the installer
+        shell: cmd
+        run: course\installer\build_installer.bat
+
+      - name: Save the installer as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FoxAndGeese-Setup
+          path: course/installer/output/FoxAndGeese-Setup.exe
+
+      - name: Publish the installer in Releases (release "latest")
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Лиса и гуси: установщик для Windows"
+          body: "Скачайте FoxAndGeese-Setup.exe, запустите и следуйте подсказкам. Java устанавливать не нужно."
+          files: course/installer/output/FoxAndGeese-Setup.exe

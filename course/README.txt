@@ -24,3 +24,14 @@ build_exe.bat       сборка .exe
 
 Проверка без окна (компьютер против компьютера + сравнение MiniMax и альфа-бета):
 java -cp out backend.ConsoleDemo 6
+
+УСТАНОВЩИК ДЛЯ WINDOWS
+----------------------
+Готовый установщик FoxAndGeese-Setup.exe (игра вместе с Java внутри, ставится без прав администратора,
+создаёт ярлык на рабочем столе и в меню "Пуск") лежит в разделе Releases репозитория на GitHub.
+Его автоматически собирает GitHub Actions (файл .github/workflows/build-installer.yml в корне репозитория).
+Если Windows пишет "неизвестный издатель": нажмите "Подробнее" -> "Выполнить в любом случае"
+(установщик не подписан сертификатом).
+
+Собрать установщик самому (Windows, нужны JDK 17+ и Inno Setup 6): запустите installer\build_installer.bat.
+Результат: installer\output\FoxAndGeese-Setup.exe.
