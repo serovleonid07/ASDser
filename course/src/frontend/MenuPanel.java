@@ -84,6 +84,8 @@ public class MenuPanel extends JPanel {
     private final Listener listener;
     private final PieceImages images = new PieceImages();
     private final BackgroundImage background = new BackgroundImage();
+    private final ThemeEffects effects = new ThemeEffects(this, background);   // живые эффекты тем
+    private JPanel cardPanel;                         // светлая карточка с кнопками (поверх неё эффекты не нажимаются)
     private final CardLayout cards = new CardLayout();
     private final JPanel pages = new JPanel(cards);   // страницы меню лежат друг на друге
     private String currentPage = PAGE_MAIN;
@@ -131,6 +133,7 @@ public class MenuPanel extends JPanel {
         card.setOpaque(false);
         card.setBorder(new EmptyBorder(14, 18, 14, 18));
         card.setPreferredSize(new Dimension(580, 650));
+        cardPanel = card;
 
         pages.setOpaque(false);
         pages.add(createMainPage(), PAGE_MAIN);
@@ -152,7 +155,29 @@ public class MenuPanel extends JPanel {
                 }
             }
         });
+        // Щелчки по фону вокруг карточки: яблоки, цветы, деревья.
+        addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if (!overCard(e.getX(), e.getY())) {
+                    effects.click(e.getX(), e.getY());
+                }
+            }
+        });
+        addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+            @Override
+            public void mouseMoved(java.awt.event.MouseEvent e) {
+                boolean interactive = !overCard(e.getX(), e.getY()) && effects.hit(e.getX(), e.getY());
+                setCursor(interactive ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+                        : java.awt.Cursor.getDefaultCursor());
+            }
+        });
         showPage(PAGE_MAIN);
+    }
+
+    // Находится ли точка над карточкой меню.
+    private boolean overCard(int x, int y) {
+        return cardPanel != null && cardPanel.getBounds().contains(x, y);
     }
 
     // ---------- Фон ----------
@@ -166,6 +191,14 @@ public class MenuPanel extends JPanel {
             g.setColor(new Color(0xBFE3A5));
             g.fillRect(0, 0, getWidth(), getHeight());
         }
+        effects.paintBack((Graphics2D) g);   // заплатки, лежащие яблоки, тьма с фонариком
+    }
+
+    // Снег, бабочки и светлячки рисуем после всех кнопок, поверх них.
+    @Override
+    public void paint(Graphics g) {
+        super.paint(g);
+        effects.paintFront((Graphics2D) g);
     }
 
     // ---------- Переключение страниц ----------

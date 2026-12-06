@@ -36,6 +36,12 @@ public class BackgroundImage {
         return original != null;
     }
 
+    // Исходная картинка выбранной темы без изменения размера (или null). Нужна эффектам тем.
+    public BufferedImage getOriginal() {
+        checkTheme();
+        return original;
+    }
+
     // Возвращает фон размером size x size пикселей (или null, если картинки нет).
     // size берём как большую сторону окна, чтобы фон закрыл его целиком.
     public BufferedImage get(int size) {

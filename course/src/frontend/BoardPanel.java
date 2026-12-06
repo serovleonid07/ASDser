@@ -37,9 +37,12 @@ public class BoardPanel extends JPanel {
     private final MoveList targets = new MoveList();  // ходы выбранной фишки (для подсветки)
     private final PieceImages images = new PieceImages();  // картинки лисы и гуся
     private final BackgroundImage background = new BackgroundImage();  // фон: луг, забор, деревья
+    private final ThemeEffects effects = new ThemeEffects(this, background);  // живые эффекты тем (яблоки, снег, фонарик...)
     private final CursorSet cursors;   // курсоры лисы и гуся
     private int hoverRow = -1;         // клетка под мышью (-1 = мышь вне поля)
     private int hoverCol = -1;
+    private int hoverX = -1;           // пиксель под мышью (для эффектов тем)
+    private int hoverY = -1;
 
     // Подсказка: ход, который советует компьютер (или стартовая клетка лисы).
     private Move hintMove = null;
@@ -121,6 +124,11 @@ public class BoardPanel extends JPanel {
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
+                // Щелчок мимо клеток поля может попасть в эффект темы (яблоко, цветок, дерево...).
+                if (!isOnBoardCell(e.getX(), e.getY()) && effects.click(e.getX(), e.getY())) {
+                    updateCursor();
+                    return;
+                }
                 int col = (e.getX() - offsetX()) / cellSize();
                 int row = (e.getY() - offsetY()) / cellSize();
                 if (e.getX() < offsetX() || e.getY() < offsetY()) {
@@ -135,6 +143,8 @@ public class BoardPanel extends JPanel {
             public void mouseExited(MouseEvent e) {
                 hoverRow = -1;
                 hoverCol = -1;
+                hoverX = -1;
+                hoverY = -1;
                 updateCursor();
             }
         });
@@ -142,6 +152,8 @@ public class BoardPanel extends JPanel {
         addMouseMotionListener(new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
+                hoverX = e.getX();
+                hoverY = e.getY();
                 if (e.getX() < offsetX() || e.getY() < offsetY()) {
                     hoverRow = -1;
                     hoverCol = -1;
@@ -167,8 +179,20 @@ public class BoardPanel extends JPanel {
             kind = CursorSet.BUSY;
         } else if (isActionable(hoverRow, hoverCol)) {
             kind = CursorSet.LINK;
+        } else if (hoverX >= 0 && !isOnBoardCell(hoverX, hoverY) && effects.hit(hoverX, hoverY)) {
+            kind = CursorSet.LINK;      // над яблоком, цветком или деревом тоже «рука»
         }
         setCursor(cursors.get(player, kind));
+    }
+
+    // Лежит ли пиксель (x, y) на одной из клеток поля (углы креста не считаются).
+    private boolean isOnBoardCell(int x, int y) {
+        if (x < offsetX() || y < offsetY()) {
+            return false;
+        }
+        int col = (x - offsetX()) / cellSize();
+        int row = (y - offsetY()) / cellSize();
+        return controller.getState().getBoard().isInside(row, col);
     }
 
     // Можно ли сейчас нажать на клетку (row, col): это своя фишка, клетка для хода или место для лисы.
@@ -400,6 +424,7 @@ public class BoardPanel extends JPanel {
         int cell = cellSize();
 
         drawBackground(g);
+        effects.paintBack(g);      // заплатки, лежащие яблоки, тьма с фонариком
         drawPlate(g, board, cell);
         drawLastMove(g, cell);
         drawGridLines(g, board);
@@ -410,6 +435,7 @@ public class BoardPanel extends JPanel {
         drawHint(g, cell);
         drawCursor(g, cell);
         drawLabels(g, cell);
+        effects.paintFront(g);     // снег, бабочки, светлячки, частицы
     }
 
     // Рисует фоновую картинку на всю панель (по центру, с обрезкой лишнего по краям).
