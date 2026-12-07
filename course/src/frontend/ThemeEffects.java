@@ -144,13 +144,25 @@ public class ThemeEffects {
     private final int[] pcolor = new int[PART_MAX];
 
     // ---------- Снег ----------
-    private static final int SNOW_COUNT = 170;
+    private static final int SNOW_COUNT = 240;
     private final double[] sx = new double[SNOW_COUNT];
     private final double[] sy = new double[SNOW_COUNT];
     private final double[] sDepth = new double[SNOW_COUNT];   // 0 далеко (мелкая и медленная) ... 1 близко
     private final double[] sPhase = new double[SNOW_COUNT];
     private final double[] sPushX = new double[SNOW_COUNT];   // добавка скорости от ветра мыши
     private final double[] sPushY = new double[SNOW_COUNT];
+
+    // ---------- Снеговики (зимняя тема; общие для меню и игры) ----------
+    private static final int SM_MAX = 3;
+    private static final int SM_STAGES = 5;       // 1 низ, 2 середина, 3 голова, 4 шляпа и лицо, 5 шарф, пуговицы, руки
+    private static final double SNOW_TOP = 575;   // сугробы, где можно лепить (координаты фона)
+    private static final double SNOW_BOTTOM = 935;
+    private static final double[] smX = new double[SM_MAX];
+    private static final double[] smY = new double[SM_MAX];            // у основания
+    private static final int[] smStage = new int[SM_MAX];
+    private static final long[] smStageAt = new long[SM_MAX];
+    private static final long[] smWiggleAt = new long[SM_MAX];
+    private static final long[] smBorn = new long[SM_MAX];
 
     // ---------- Бабочки ----------
     private static final int BUTTERFLIES = 5;
@@ -743,6 +755,16 @@ public class ThemeEffects {
             }
         }
 
+        if (theme == Settings.THEME_WINTER) {
+            int sm = snowmanAt(bgX, bgY);
+            if (sm >= 0) {
+                if (act) {
+                    touchSnowman(sm);
+                }
+                return true;
+            }
+        }
+
         // Кроны больших деревьев: ударить по дереву.
         for (int c = 0; c < CROWNS.length; c++) {
             double ex = (bgX - CROWNS[c][0]) / CROWNS[c][2];
@@ -753,6 +775,14 @@ public class ThemeEffects {
                 }
                 return true;
             }
+        }
+
+        // Зимой по сугробам лепим снеговика: каждый щелчок добавляет следующую часть.
+        if (theme == Settings.THEME_WINTER && bgY >= SNOW_TOP && bgY <= SNOW_BOTTOM && !inBush(bgX, bgY)) {
+            if (act) {
+                buildSnowman(bgX, bgY);
+            }
+            return true;
         }
 
         // Зимой щелчок по любому месту выпускает облачко снежинок (но поле от этого не «занято»).
@@ -1018,6 +1048,237 @@ public class ThemeEffects {
         }
     }
 
+    // ---------- Снеговик ----------
+
+    // Попадает ли точка фона в куст (там снег не лепим).
+    private static boolean inBush(double x, double y) {
+        for (double[] b : BUSHES) {
+            double ex = (x - b[0]) / (b[2] * 1.05);
+            double ey = (y - b[1]) / (b[3] * 1.1);
+            if (ex * ex + ey * ey < 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Размер снеговика: чем ниже по картинке (ближе), тем крупнее.
+    private static double snowmanUnit(double y) {
+        return (0.75 + Math.max(0, y - SNOW_TOP) / 360.0 * 0.7) * 30;
+    }
+
+    // Высота верхней точки снеговика над основанием (единицы фона) для текущей стадии.
+    private static double snowmanHeight(int stage, double u) {
+        double r1 = u;
+        double r2 = 0.74 * u;
+        double r3 = 0.56 * u;
+        double h1 = r1 * 2;
+        double h2 = h1 - r1 * 0.2 + r2 * 2 * 0.78;
+        double h3 = h2 + r3 * 2 * 0.9;
+        double[] hs = {0, h1, h2, h3, h3 + r3 * 1.7, h3 + r3 * 1.7};
+        return hs[Math.max(1, Math.min(5, stage))];
+    }
+
+    // Номер снеговика под точкой фона или -1.
+    private int snowmanAt(double bgX, double bgY) {
+        for (int i = 0; i < SM_MAX; i++) {
+            if (smStage[i] <= 0) {
+                continue;
+            }
+            double u = snowmanUnit(smY[i]);
+            double top = smY[i] - snowmanHeight(smStage[i], u);
+            if (Math.abs(bgX - smX[i]) < u * 1.15 && bgY > top - 4 && bgY < smY[i] + 8) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Щелчок по снеговику: достраиваем, а готовому кивает и «здоровается».
+    private void touchSnowman(int i) {
+        if (smStage[i] < SM_STAGES) {
+            advanceSnowman(i);
+        } else {
+            smWiggleAt[i] = System.currentTimeMillis();
+            Achievements.add("snowman_hi", 1);
+            snowPuff(smX[i], smY[i] - snowmanHeight(5, snowmanUnit(smY[i])) * 0.6, 8);
+        }
+    }
+
+    // Щелчок по сугробу: достраиваем незаконченного снеговика или начинаем нового.
+    private void buildSnowman(double bgX, double bgY) {
+        for (int i = 0; i < SM_MAX; i++) {
+            if (smStage[i] > 0 && smStage[i] < SM_STAGES) {
+                advanceSnowman(i);
+                return;
+            }
+        }
+        int slot = 0;
+        for (int i = 0; i < SM_MAX; i++) {
+            if (smStage[i] == 0) {
+                slot = i;
+                break;
+            }
+            if (smBorn[i] < smBorn[slot]) {
+                slot = i;      // все заняты: заменяем самого старого
+            }
+        }
+        smX[slot] = bgX;
+        smY[slot] = bgY;
+        smStage[slot] = 0;
+        smBorn[slot] = System.currentTimeMillis();
+        advanceSnowman(slot);
+    }
+
+    private void advanceSnowman(int i) {
+        smStage[i]++;
+        smStageAt[i] = System.currentTimeMillis();
+        double u = snowmanUnit(smY[i]);
+        snowPuff(smX[i], smY[i] - snowmanHeight(smStage[i], u) * 0.6, 14);
+        if (smStage[i] == SM_STAGES) {
+            Achievements.add("snowman", 1);
+            Achievements.add("snowmen5", 1);
+            snowPuff(smX[i], smY[i] - snowmanHeight(5, u) * 0.5, 26);
+        }
+    }
+
+    // Облачко снежинок в точке фона.
+    private void snowPuff(double bgX, double bgY, int count) {
+        for (int n = 0; n < count; n++) {
+            double angle = rnd.nextDouble() * 6.283;
+            double speed = 20 + rnd.nextDouble() * 110;
+            spawn(P_SNOW, screenX(bgX), screenY(bgY), Math.cos(angle) * speed, Math.sin(angle) * speed - 30,
+                    0.9 + rnd.nextDouble() * 0.8, (1.5 + rnd.nextDouble() * 2.5) * uiScale, 0xFFFFFF, 120);
+        }
+    }
+
+    private static double easeOutBack(double p) {
+        double c = p - 1;
+        return 1 + 2.70158 * c * c * c + 1.70158 * c * c;
+    }
+
+    // Снежный шар с объёмом: свет сверху справа (координаты фона).
+    private static void snowBall(Graphics2D g, double cx, double cy, double r) {
+        g.setPaint(new RadialGradientPaint((float) (cx + r * 0.32), (float) (cy - r * 0.38), (float) (r * 1.45),
+                new float[]{0f, 0.55f, 1f},
+                new Color[]{new Color(255, 255, 255), new Color(222, 232, 246), new Color(160, 182, 218)}));
+        g.fill(new Ellipse2D.Double(cx - r, cy - r, r * 2, r * 2));
+        g.setColor(new Color(120, 146, 190, 90));
+        g.setStroke(new BasicStroke((float) Math.max(0.6, r * 0.05)));
+        g.draw(new Ellipse2D.Double(cx - r, cy - r, r * 2, r * 2));
+    }
+
+    // Рисует снеговика i в координатах фона. Новая часть «выскакивает» с лёгким пружинением.
+    private void drawSnowman(Graphics2D g0, int i, long now) {
+        int stage = smStage[i];
+        if (stage <= 0) {
+            return;
+        }
+        double u = snowmanUnit(smY[i]);
+        double r1 = u;
+        double r2 = 0.74 * u;
+        double r3 = 0.56 * u;
+        double x = smX[i];
+        double y = smY[i];
+        double cy1 = y - r1 * 0.95;
+        double cy2 = cy1 - (r1 + r2) * 0.78;
+        double cy3 = cy2 - (r2 + r3) * 0.78;
+        Graphics2D g = (Graphics2D) g0.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        // тень на снегу
+        g.setColor(new Color(90, 112, 160, 70));
+        g.fill(new Ellipse2D.Double(x - r1 * 1.15, y - r1 * 0.25, r1 * 2.5, r1 * 0.62));
+
+        long wiggle = now - smWiggleAt[i];
+        if (wiggle < 900) {
+            g.rotate(Math.sin(wiggle * 0.022) * 0.09 * (1 - wiggle / 900.0), x, y);
+        }
+        double age = now - smStageAt[i];
+        double pop = age < 280 ? easeOutBack(age / 280.0) : 1;
+
+        for (int k = 1; k <= stage; k++) {
+            double sc = (k == stage) ? pop : 1;
+            Graphics2D gs = (Graphics2D) g.create();
+            if (k == 1) {
+                gs.scale(1, 1);
+                snowBall(gs, x, cy1, r1 * sc);
+            } else if (k == 2) {
+                snowBall(gs, x, cy2, r2 * sc);
+            } else if (k == 3) {
+                snowBall(gs, x, cy3, r3 * sc);
+            } else if (k == 4) {
+                gs.translate(x, cy3);
+                gs.scale(sc, sc);
+                gs.translate(-x, -cy3);
+                drawSnowmanFace(gs, x, cy3, r3);
+            } else {
+                gs.translate(x, cy2);
+                gs.scale(sc, sc);
+                gs.translate(-x, -cy2);
+                drawSnowmanBody(gs, x, cy2, r2, cy3, r3);
+            }
+            gs.dispose();
+        }
+        g.dispose();
+    }
+
+    // Шляпа, глаза-угольки, морковка и улыбка.
+    private static void drawSnowmanFace(Graphics2D g, double x, double cy3, double r3) {
+        g.setColor(new Color(0x2B2B33));
+        g.fill(new Ellipse2D.Double(x - r3 * 0.34, cy3 - r3 * 0.28, r3 * 0.2, r3 * 0.2));
+        g.fill(new Ellipse2D.Double(x + r3 * 0.14, cy3 - r3 * 0.28, r3 * 0.2, r3 * 0.2));
+        for (int m = 0; m < 5; m++) {
+            double a = 0.3 + m * 0.6 / 4.0 * Math.PI * 0.55;
+            double mx0 = x + Math.cos(Math.PI * (0.25 + 0.5 * m / 4.0)) * r3 * 0.5;
+            double my0 = cy3 + Math.sin(Math.PI * (0.25 + 0.5 * m / 4.0)) * r3 * 0.5 + r3 * 0.12;
+            g.fill(new Ellipse2D.Double(mx0 - r3 * 0.05, my0 - r3 * 0.05, r3 * 0.1, r3 * 0.1));
+        }
+        java.awt.geom.Path2D.Double nose = new java.awt.geom.Path2D.Double();
+        nose.moveTo(x - r3 * 0.06, cy3 - r3 * 0.02);
+        nose.lineTo(x + r3 * 0.95, cy3 + r3 * 0.16);
+        nose.lineTo(x - r3 * 0.06, cy3 + r3 * 0.2);
+        nose.closePath();
+        g.setColor(new Color(0xF28A1E));
+        g.fill(nose);
+        g.setColor(new Color(0xC25E0C));
+        g.setStroke(new BasicStroke((float) Math.max(0.5, r3 * 0.03)));
+        g.draw(new Line2D.Double(x + r3 * 0.2, cy3 + r3 * 0.03, x + r3 * 0.2, cy3 + r3 * 0.19));
+        // цилиндр
+        g.setColor(new Color(0x24242C));
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(x - r3 * 0.58, cy3 - r3 * 0.98, r3 * 1.16, r3 * 0.2, 4, 4));
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(x - r3 * 0.38, cy3 - r3 * 1.78, r3 * 0.76, r3 * 0.9, 4, 4));
+        g.setColor(new Color(0xB8322F));
+        g.fill(new java.awt.geom.Rectangle2D.Double(x - r3 * 0.38, cy3 - r3 * 1.12, r3 * 0.76, r3 * 0.16));
+        g.setColor(new Color(255, 255, 255, 60));
+        g.fill(new java.awt.geom.Rectangle2D.Double(x + r3 * 0.12, cy3 - r3 * 1.72, r3 * 0.1, r3 * 0.7));
+    }
+
+    // Шарф, пуговицы и руки-веточки.
+    private static void drawSnowmanBody(Graphics2D g, double x, double cy2, double r2, double cy3, double r3) {
+        double neckY = cy3 + r3 * 0.82;
+        // руки
+        g.setColor(new Color(0x6B4423));
+        g.setStroke(new BasicStroke((float) Math.max(1, r2 * 0.09), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(new Line2D.Double(x - r2 * 0.85, cy2 - r2 * 0.1, x - r2 * 1.9, cy2 - r2 * 0.75));
+        g.draw(new Line2D.Double(x - r2 * 1.5, cy2 - r2 * 0.52, x - r2 * 1.55, cy2 - r2 * 0.95));
+        g.draw(new Line2D.Double(x + r2 * 0.85, cy2 - r2 * 0.1, x + r2 * 1.9, cy2 - r2 * 0.55));
+        g.draw(new Line2D.Double(x + r2 * 1.5, cy2 - r2 * 0.42, x + r2 * 1.6, cy2 - r2 * 0.8));
+        // пуговицы
+        g.setColor(new Color(0x2B2B33));
+        for (int b = 0; b < 3; b++) {
+            double by0 = cy2 - r2 * 0.32 + b * r2 * 0.42;
+            g.fill(new Ellipse2D.Double(x - r2 * 0.09, by0 - r2 * 0.09, r2 * 0.18, r2 * 0.18));
+        }
+        // шарф
+        g.setColor(new Color(0xC8312E));
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(x - r3 * 0.86, neckY - r3 * 0.16, r3 * 1.72, r3 * 0.36, 8, 8));
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(x + r3 * 0.28, neckY, r3 * 0.34, r3 * 1.15, 6, 6));
+        g.setColor(new Color(0xF2D45C));
+        g.fill(new java.awt.geom.Rectangle2D.Double(x + r3 * 0.28, neckY + r3 * 0.62, r3 * 0.34, r3 * 0.12));
+        g.fill(new java.awt.geom.Rectangle2D.Double(x - r3 * 0.86 + r3 * 0.5, neckY - r3 * 0.12, r3 * 0.1, r3 * 0.28));
+    }
+
     // ---------- Рисование: нижний слой ----------
 
     // Рисуется сразу после фона (под полем): грибы, цветы, яблоки, падающие яблоки, тьма с фонариком.
@@ -1055,6 +1316,20 @@ public class ThemeEffects {
                 }
             }
             gb.dispose();
+        }
+
+        if (theme == Settings.THEME_WINTER) {
+            Graphics2D gb = (Graphics2D) g.create();
+            gb.translate(ox, oy);
+            gb.scale(s, s);
+            long now = System.currentTimeMillis();
+            Integer[] order = {0, 1, 2};
+            java.util.Arrays.sort(order, (a, b) -> Double.compare(smY[a], smY[b]));   // дальние рисуем первыми
+            for (int i : order) {
+                drawSnowman(gb, i, now);
+            }
+            gb.dispose();
+            drawSnowLayer(g, 0, 0.4);          // дальний снег: мелкий, под игровым полем
         }
 
         if (theme == Settings.THEME_EVENING) {
@@ -1136,7 +1411,7 @@ public class ThemeEffects {
         Graphics2D g = (Graphics2D) g0.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         if (theme == Settings.THEME_WINTER) {
-            drawSnow(g);
+            drawSnowLayer(g, 0.4, 1.01);        // ближний снег: поверх всего
         } else if (theme == Settings.THEME_DAY) {
             for (int i = 0; i < BUTTERFLIES; i++) {
                 drawButterfly(g, i);
@@ -1149,23 +1424,41 @@ public class ThemeEffects {
         Achievements.paintToast(g0, w);
     }
 
-    private void drawSnow(Graphics2D g) {
+    // Рисует снежинки с глубиной от minDepth до maxDepth:
+    // далёкие мелкими точками, средние кристалликами, самые близкие крупными размытыми пятнами.
+    private void drawSnowLayer(Graphics2D g, double minDepth, double maxDepth) {
         for (int i = 0; i < SNOW_COUNT; i++) {
             double depth = sDepth[i];
-            double size = (1.4 + depth * 3.6) * uiScale;
-            int alpha = (int) (110 + depth * 125);
-            g.setColor(new Color(255, 255, 255, alpha));
-            if (size > 3.6 * uiScale) {
-                // Крупная снежинка: шесть лучиков.
-                g.setStroke(new BasicStroke((float) Math.max(1, size * 0.18), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            if (depth < minDepth || depth >= maxDepth) {
+                continue;
+            }
+            if (depth > 0.8) {
+                // Передний план: большое мягкое пятно (как «боке»).
+                double near = (depth - 0.8) / 0.2;
+                float radius = (float) ((6 + near * 9) * uiScale);
+                int a = (int) (120 + near * 70);
+                g.setPaint(new RadialGradientPaint((float) sx[i], (float) sy[i], radius, new float[]{0f, 0.6f, 1f},
+                        new Color[]{new Color(255, 255, 255, a), new Color(238, 245, 255, a / 2), new Color(220, 232, 250, 0)}));
+                g.fill(new Ellipse2D.Double(sx[i] - radius, sy[i] - radius, radius * 2, radius * 2));
+            } else if (depth > 0.5) {
+                // Середина: шестилучевой кристаллик с голубоватой тенью (виден и на белом).
+                double size = (2.4 + (depth - 0.5) * 6) * uiScale;
                 double rot = sPhase[i] * 0.3;
-                for (int a = 0; a < 3; a++) {
-                    double ang = rot + a * Math.PI / 3;
-                    double dx = Math.cos(ang) * size * 0.95;
-                    double dy = Math.sin(ang) * size * 0.95;
-                    g.draw(new Line2D.Double(sx[i] - dx, sy[i] - dy, sx[i] + dx, sy[i] + dy));
+                for (int pass = 0; pass < 2; pass++) {
+                    g.setColor(pass == 0 ? new Color(150, 178, 220, 110) : new Color(255, 255, 255, 235));
+                    g.setStroke(new BasicStroke((float) Math.max(1, size * (pass == 0 ? 0.34 : 0.2)), BasicStroke.CAP_ROUND,
+                            BasicStroke.JOIN_ROUND));
+                    for (int arm = 0; arm < 3; arm++) {
+                        double ang = rot + arm * Math.PI / 3;
+                        double dx = Math.cos(ang) * size;
+                        double dy = Math.sin(ang) * size;
+                        g.draw(new Line2D.Double(sx[i] - dx, sy[i] - dy, sx[i] + dx, sy[i] + dy));
+                    }
                 }
             } else {
+                // Задний план: мелкие точки, чем дальше, тем тусклее.
+                double size = (1.2 + depth * 2.2) * uiScale;
+                g.setColor(new Color(255, 255, 255, (int) (95 + depth * 140)));
                 g.fill(new Ellipse2D.Double(sx[i] - size / 2, sy[i] - size / 2, size, size));
             }
         }
