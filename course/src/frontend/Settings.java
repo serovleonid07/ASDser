@@ -14,7 +14,9 @@ import java.io.IOException;
 //             (партии «человек против компьютера»);
 //   строка 3: три числа для партий «человек против человека»: победы гусей, победы лисы, ничьи;
 //   строка 4: решённые задачи (одно число, в котором каждый бит — одна задача);
-//   строка 5: время на ход в партии двух игроков в секундах (0 — без ограничения).
+//   строка 5: время на ход в партии двух игроков в секундах (0 — без ограничения);
+//   строка 6: эффекты тем включены (1) или выключены (0);
+//   строка 7: звук включён (1) или выключен (0).
 // Все поля и методы статические, поэтому класс можно вызывать из любого места программы.
 public class Settings {
     public static final int THEME_DAY = 0;
@@ -40,6 +42,8 @@ public class Settings {
     private static final int[] humanStats = new int[3];   // партии двух людей: гуси, лиса, ничьи
     private static int solvedMask = 0;      // решённые задачи: бит номер i равен 1, если задача i решена
     private static int turnSeconds = 0;      // время на ход для двух игроков (0 = без таймера)
+    private static boolean effects = true;     // живые эффекты тем (яблоки, снег, фонарик...)
+    private static boolean sound = true;       // звуки
     private static boolean loaded = false;
 
     // ---------- Тема ----------
@@ -52,6 +56,30 @@ public class Settings {
     public static void setTheme(int value) {
         load();
         theme = value;
+        save();
+    }
+
+    // ---------- Эффекты и звук ----------
+
+    public static boolean isEffects() {
+        load();
+        return effects;
+    }
+
+    public static void setEffects(boolean value) {
+        load();
+        effects = value;
+        save();
+    }
+
+    public static boolean isSound() {
+        load();
+        return sound;
+    }
+
+    public static void setSound(boolean value) {
+        load();
+        sound = value;
         save();
     }
 
@@ -138,6 +166,8 @@ public class Settings {
             String line3 = reader.readLine();   // строки 3-5 могут отсутствовать в старом файле
             String line4 = reader.readLine();
             String line5 = reader.readLine();
+            String line6 = reader.readLine();   // строки 6-7 тоже могут отсутствовать в старом файле
+            String line7 = reader.readLine();
             int newTheme = Integer.parseInt(line1.trim());
             String[] parts = line2.trim().split(" ");
             int[][] newStats = new int[LEVELS][3];
@@ -153,9 +183,13 @@ public class Settings {
             }
             int newMask = line4 == null ? 0 : Integer.parseInt(line4.trim());
             int newSeconds = line5 == null ? 0 : Integer.parseInt(line5.trim());
+            boolean newEffects = line6 == null || !line6.trim().equals("0");
+            boolean newSound = line7 == null || !line7.trim().equals("0");
             // Всё прочиталось: применяем.
             solvedMask = newMask;
             turnSeconds = newSeconds;
+            effects = newEffects;
+            sound = newSound;
             humanStats[0] = newHuman[0];
             humanStats[1] = newHuman[1];
             humanStats[2] = newHuman[2];
@@ -184,6 +218,8 @@ public class Settings {
             text.append(humanStats[0]).append(" ").append(humanStats[1]).append(" ").append(humanStats[2]).append("\n");
             text.append(solvedMask).append("\n");
             text.append(turnSeconds).append("\n");
+            text.append(effects ? 1 : 0).append("\n");
+            text.append(sound ? 1 : 0).append("\n");
             writer.write(text.toString());
         } catch (IOException e) {
             // не страшно

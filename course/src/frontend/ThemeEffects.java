@@ -44,7 +44,7 @@ public class ThemeEffects {
     // Кусты на лугу: {центр x, центр y, радиус x, радиус y}. Цветы там не растут.
     private static final double[][] BUSHES = {{55, 640, 70, 52}, {118, 835, 98, 68}, {972, 640, 70, 50}, {876, 848, 90, 62}};
     // Грибы (отдельный слой): {левый, верхний, правый, нижний}.
-    private static final int[][] MUSHROOMS = {{230, 890, 275, 930}, {735, 880, 780, 920}};
+    private static final int[][] MUSHROOMS = {{150, 700, 195, 740}, {795, 715, 840, 755}};
     // Луг, где растут цветы (по вертикали).
     private static final int MEADOW_TOP = 585;
     private static final int MEADOW_BOTTOM = 930;
@@ -99,6 +99,8 @@ public class ThemeEffects {
     private double mvx = 0;          // скорость мыши, пикселей в секунду
     private double mvy = 0;
     private boolean hasMouse = false;
+    private long lastMoveMs = 0;      // когда мышь двигалась в последний раз
+    private double lanternAcc = 0;    // накоплено секунд работы фонарика (для достижения)
 
     // ---------- Яблоки ----------
     private final boolean[] appleGone = new boolean[APPLE_X.length];
@@ -186,6 +188,7 @@ public class ThemeEffects {
                     mx = p.x;
                     my = p.y;
                     hasMouse = true;
+                    lastMoveMs = System.currentTimeMillis();
                 }
             }
         }, AWTEvent.MOUSE_MOTION_EVENT_MASK);
@@ -211,10 +214,17 @@ public class ThemeEffects {
     void update(double dt) {
         setViewport();
         checkTheme();
-        if (orig == null || w <= 0) {
+        if (orig == null || w <= 0 || !Settings.isEffects()) {
             return;
         }
         time += dt;
+        if (theme == Settings.THEME_EVENING && hasMouse && System.currentTimeMillis() - lastMoveMs < 2500) {
+            lanternAcc += dt;
+            if (lanternAcc >= 1) {
+                lanternAcc -= 1;
+                Achievements.add("lantern_sec", 1);
+            }
+        }
         if (!initDone) {
             initTheme();
         } else if (w != lastW || h != lastH) {
@@ -271,6 +281,7 @@ public class ThemeEffects {
         theme = current;
         orig = image;
         initDone = false;
+        Achievements.addBit("themes", current);
         if (orig == null) {
             pix = null;
             return;
@@ -398,6 +409,7 @@ public class ThemeEffects {
 
     // Срывает яблоко с дерева (номер i).
     private void pickApple(int i) {
+        Achievements.add("apples", 1);
         appleGone[i] = true;
         appleRegrow[i] = System.currentTimeMillis() + APPLE_REGROW_MS;
         dropApple(APPLE_X[i], APPLE_Y[i]);
@@ -504,6 +516,7 @@ public class ThemeEffects {
 
     // Срывает цветок i: он исчезает и вырастет снова.
     private void pickFlowerAt(int i) {
+        Achievements.add("flowers", 1);
         flGone[i] = true;
         flRegrow[i] = System.currentTimeMillis() + FLOWER_REGROW_MS;
         double sx0 = screenX(flX[i]);
@@ -640,7 +653,7 @@ public class ThemeEffects {
     // Общий разбор точки. Идём от верхних предметов к нижним.
     private boolean probe(int x, int y, boolean act) {
         setViewport();
-        if (orig == null || w <= 0) {
+        if (orig == null || w <= 0 || !Settings.isEffects()) {
             return false;
         }
         double bgX = (x - ox) / s;
@@ -650,6 +663,7 @@ public class ThemeEffects {
             for (int i = 0; i < BUTTERFLIES; i++) {
                 if (Math.hypot(x - bx[i], y - by[i]) < 24 * uiScale) {
                     if (act) {
+                        Achievements.add("butterflies", 1);
                         bFlee[i] = 2.2;
                         for (int n = 0; n < 8; n++) {
                             spawn(P_SPARK, bx[i], by[i], (rnd.nextDouble() - 0.5) * 160, (rnd.nextDouble() - 0.5) * 160,
@@ -663,6 +677,7 @@ public class ThemeEffects {
             for (int i = 0; i < FIREFLIES; i++) {
                 if (Math.hypot(x - fx[i], y - fy[i]) < 22 * uiScale) {
                     if (act) {
+                        Achievements.add("fireflies", 1);
                         fFlash[i] = 1.0;
                         for (int n = 0; n < 10; n++) {
                             spawn(P_SPARK, fx[i], fy[i], (rnd.nextDouble() - 0.5) * 140, (rnd.nextDouble() - 0.5) * 140,
@@ -708,6 +723,7 @@ public class ThemeEffects {
             for (int[] box : MUSHROOMS) {
                 if (bgX >= box[0] && bgX <= box[2] && bgY >= box[1] && bgY <= box[3]) {
                     if (act) {
+                        Achievements.add("spores", 1);
                         for (int n = 0; n < 16; n++) {
                             spawn(P_SPORE, screenX(box[0] + (box[2] - box[0]) * rnd.nextDouble()), screenY(box[1] + 6),
                                     (rnd.nextDouble() - 0.5) * 70, -20 - rnd.nextDouble() * 50, 1.6 + rnd.nextDouble(),
@@ -1008,7 +1024,7 @@ public class ThemeEffects {
     public void paintBack(Graphics2D g0) {
         setViewport();
         checkTheme();
-        if (orig == null || w <= 0) {
+        if (orig == null || w <= 0 || !Settings.isEffects()) {
             return;
         }
         Graphics2D g = (Graphics2D) g0.create();
@@ -1099,9 +1115,10 @@ public class ThemeEffects {
         float r = (float) (Math.max(150, Math.min(340, 0.17 * Math.max(w, h))) * (1 + 0.012 * Math.sin(time * 9)));
         Color warm = new Color(255, 232, 160, 46);
         Color clear = new Color(255, 232, 160, 0);
+        Color mid = new Color(4, 8, 26, 70);
         Color dark = new Color(4, 8, 26, 155);
-        g.setPaint(new RadialGradientPaint((float) cx, (float) cy, r, new float[]{0f, 0.55f, 1f},
-                new Color[]{warm, clear, dark}));
+        g.setPaint(new RadialGradientPaint((float) cx, (float) cy, r, new float[]{0f, 0.42f, 0.78f, 1f},
+                new Color[]{warm, clear, mid, dark}));
         g.fillRect(0, 0, w, h);
     }
 
@@ -1110,7 +1127,10 @@ public class ThemeEffects {
     // Рисуется поверх всего: снег, бабочки, светлячки и частицы.
     public void paintFront(Graphics2D g0) {
         setViewport();
-        if (orig == null || w <= 0 || !initDone) {
+        if (orig == null || w <= 0 || !initDone || !Settings.isEffects()) {
+            if (w > 0) {
+                Achievements.paintToast(g0, w);     // уведомление о достижении показываем и без эффектов
+            }
             return;
         }
         Graphics2D g = (Graphics2D) g0.create();
@@ -1126,6 +1146,7 @@ public class ThemeEffects {
         }
         drawParticles(g);
         g.dispose();
+        Achievements.paintToast(g0, w);
     }
 
     private void drawSnow(Graphics2D g) {

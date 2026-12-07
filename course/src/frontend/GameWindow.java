@@ -166,6 +166,16 @@ public class GameWindow extends JFrame {
             themeGroup.add(item);
             theme.add(item);
         }
+        theme.addSeparator();
+        javax.swing.JCheckBoxMenuItem effectsItem = new javax.swing.JCheckBoxMenuItem("Эффекты", Settings.isEffects());
+        effectsItem.addActionListener(e -> {
+            Settings.setEffects(effectsItem.isSelected());
+            repaint();
+        });
+        theme.add(effectsItem);
+        javax.swing.JCheckBoxMenuItem soundItem = new javax.swing.JCheckBoxMenuItem("Звук", Settings.isSound());
+        soundItem.addActionListener(e -> Settings.setSound(soundItem.isSelected()));
+        theme.add(soundItem);
         bar.add(theme);
 
         JMenu help = new JMenu("Справка");
@@ -490,11 +500,13 @@ public class GameWindow extends JFrame {
         if (puzzleIndex >= 0) {        // задача: запоминаем только решённые
             if (controller.getPuzzleOutcome() == GameController.PUZZLE_SOLVED) {
                 Settings.setPuzzleSolved(puzzleIndex);
+                Achievements.addBit("puzzles", puzzleIndex);
             }
             return;
         }
         int result = controller.getResult();
         if (lastGeeseHuman && lastFoxHuman) {         // два человека
+            Achievements.add("hh_games", 1);
             if (result == GameRules.RESULT_GEESE_WIN) {
                 Settings.addHumanResult(Settings.HH_GEESE);
             } else if (result == GameRules.RESULT_FOX_WINS) {
@@ -520,6 +532,7 @@ public class GameWindow extends JFrame {
             }
         }
         Settings.addResult(level, kind);
+        Achievements.onGameResult(lastGeeseHuman, level, kind);
     }
 
     // Ставит курсор персонажа на всё окно (кроме поля, у поля свой курсор: см. BoardPanel.updateCursor).

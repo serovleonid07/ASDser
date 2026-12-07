@@ -59,6 +59,7 @@ public class MenuPanel extends JPanel {
     private static final String PAGE_COMPUTER = "computer";
     private static final String PAGE_RULES = "rules";
     private static final String PAGE_STATS = "stats";
+    private static final String PAGE_ACH = "achievements";
     private static final String PAGE_PUZZLES = "puzzles";
     private static final String PAGE_TWO = "two";
 
@@ -90,6 +91,7 @@ public class MenuPanel extends JPanel {
     private final JPanel pages = new JPanel(cards);   // страницы меню лежат друг на друге
     private String currentPage = PAGE_MAIN;
     private final StatsPanel statsPanel = new StatsPanel(() -> showPage(PAGE_MAIN));   // страница статистики
+    private final AchievementsPanel achPanel = new AchievementsPanel(() -> showPage(PAGE_MAIN));   // страница достижений
 
     // Настройки игры против компьютера.
     private boolean playAsGeese = true;
@@ -140,6 +142,7 @@ public class MenuPanel extends JPanel {
         pages.add(createComputerPage(), PAGE_COMPUTER);
         pages.add(createRulesPage(), PAGE_RULES);
         pages.add(statsPanel, PAGE_STATS);
+        pages.add(achPanel, PAGE_ACH);
         pages.add(createPuzzlesPage(), PAGE_PUZZLES);
         pages.add(createTwoPlayersPage(), PAGE_TWO);
         card.add(pages, BorderLayout.CENTER);
@@ -216,6 +219,8 @@ public class MenuPanel extends JPanel {
                 rulesBackButton.requestFocusInWindow();
             } else if (PAGE_STATS.equals(name)) {
                 statsPanel.refresh();
+            } else if (PAGE_ACH.equals(name)) {
+                achPanel.refresh();
             } else if (PAGE_PUZZLES.equals(name)) {
                 refreshPuzzles();
                 puzzlesFirstButton.requestFocusInWindow();
@@ -248,11 +253,11 @@ public class MenuPanel extends JPanel {
 
         BufferedImage picture = PieceImages.load("menu_picture.png");
         if (picture != null) {
-            JLabel pictureLabel = new JLabel(new ImageIcon(MenuStyle.scaleToWidth(picture, 250)));
+            JLabel pictureLabel = new JLabel(new ImageIcon(MenuStyle.scaleToWidth(picture, 200)));
             pictureLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
             page.add(pictureLabel);
         }
-        page.add(Box.createVerticalStrut(12));
+        page.add(Box.createVerticalStrut(8));
 
         mainFirstButton = bigButton("Играть против компьютера", () -> showPage(PAGE_COMPUTER));
         MenuStyle.Button human = bigButton("Играть против человека", () -> showPage(PAGE_TWO));
@@ -261,6 +266,7 @@ public class MenuPanel extends JPanel {
         MenuStyle.Button exit = bigButton("Выход", listener::onExit);
         // Статистика и смена темы (день, вечер, зима): кнопки такой же ширины, как остальные.
         MenuStyle.Button stats = bigButton("Статистика", () -> showPage(PAGE_STATS));
+        MenuStyle.Button achievements = bigButton("Достижения", () -> showPage(PAGE_ACH));
         MenuStyle.Button theme = bigButton("Тема: " + Settings.THEME_NAMES[Settings.getTheme()], null);
         theme.addActionListener(e -> {
             Settings.setTheme((Settings.getTheme() + 1) % Settings.THEME_NAMES.length);
@@ -268,14 +274,43 @@ public class MenuPanel extends JPanel {
             repaint();   // перерисовываем меню с новым фоном
         });
 
-        MenuStyle.Button[] buttons = {mainFirstButton, human, puzzles, stats, theme, rules, exit};
+        MenuStyle.Button[] buttons = {mainFirstButton, human, puzzles, stats, achievements, theme, rules, exit};
         for (MenuStyle.Button b : buttons) {
-            b.setPreferredSize(new Dimension(380, 44));   // на главной странице кнопки пониже, чтобы всё поместилось
-            b.setMaximumSize(new Dimension(380, 44));
+            b.setPreferredSize(new Dimension(380, 40));   // на главной странице кнопки пониже, чтобы всё поместилось
+            b.setMaximumSize(new Dimension(380, 40));
             page.add(b);
-            page.add(Box.createVerticalStrut(7));
+            page.add(Box.createVerticalStrut(5));
             installKeys(b);
         }
+
+        // Выключатели эффектов и звука: две узкие кнопки в одной строке.
+        MenuStyle.Button effectsButton = bigButton(toggleText("Эффекты", Settings.isEffects()), null);
+        effectsButton.addActionListener(e -> {
+            Settings.setEffects(!Settings.isEffects());
+            effectsButton.setText(toggleText("Эффекты", Settings.isEffects()));
+            repaint();
+        });
+        MenuStyle.Button soundButton = bigButton(toggleText("Звук", Settings.isSound()), null);
+        soundButton.addActionListener(e -> {
+            Settings.setSound(!Settings.isSound());
+            soundButton.setText(toggleText("Звук", Settings.isSound()));
+        });
+        for (MenuStyle.Button b : new MenuStyle.Button[]{effectsButton, soundButton}) {
+            b.setPreferredSize(new Dimension(187, 34));
+            b.setMaximumSize(new Dimension(187, 34));
+            b.setFont(MenuStyle.font(Font.BOLD, 14));
+            installKeys(b);
+        }
+        JPanel toggles = new JPanel();
+        toggles.setOpaque(false);
+        toggles.setLayout(new BoxLayout(toggles, BoxLayout.X_AXIS));
+        toggles.add(effectsButton);
+        toggles.add(Box.createHorizontalStrut(6));
+        toggles.add(soundButton);
+        toggles.setMaximumSize(new Dimension(380, 36));
+        toggles.setAlignmentX(Component.CENTER_ALIGNMENT);
+        page.add(toggles);
+        page.add(Box.createVerticalStrut(6));
 
         JLabel tip = new JLabel("Стрелки и Enter — управление с клавиатуры");
         tip.setFont(MenuStyle.font(Font.ITALIC, 12));
@@ -283,6 +318,11 @@ public class MenuPanel extends JPanel {
         tip.setAlignmentX(Component.CENTER_ALIGNMENT);
         page.add(tip);
         return page;
+    }
+
+    // Подпись переключателя: «Эффекты: вкл».
+    private static String toggleText(String name, boolean on) {
+        return name + ": " + (on ? "вкл" : "выкл");
     }
 
     // ---------- Страница настроек игры против компьютера ----------
@@ -557,7 +597,9 @@ public class MenuPanel extends JPanel {
         b.setPreferredSize(new Dimension(380, 50));
         b.setMaximumSize(new Dimension(380, 50));
         b.setAlignmentX(Component.CENTER_ALIGNMENT);
-        b.addActionListener(e -> action.run());
+        if (action != null) {
+            b.addActionListener(e -> action.run());
+        }
         return b;
     }
 
