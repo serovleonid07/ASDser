@@ -56,6 +56,7 @@ public class MenuPanel extends JPanel {
     }
 
     private static final String PAGE_MAIN = "main";
+    private static final String PAGE_PLAY = "play";
     private static final String PAGE_COMPUTER = "computer";
     private static final String PAGE_RULES = "rules";
     private static final String PAGE_STATS = "stats";
@@ -110,6 +111,7 @@ public class MenuPanel extends JPanel {
 
     // Кнопки, на которые ставим фокус при показе страницы.
     private MenuStyle.Button mainFirstButton;
+    private MenuStyle.Button playFirstButton;
     private MenuStyle.Button computerStartButton;
     private MenuStyle.Button rulesBackButton;
     private JScrollBar rulesScrollBar;
@@ -139,6 +141,7 @@ public class MenuPanel extends JPanel {
 
         pages.setOpaque(false);
         pages.add(createMainPage(), PAGE_MAIN);
+        pages.add(createPlayPage(), PAGE_PLAY);
         pages.add(createComputerPage(), PAGE_COMPUTER);
         pages.add(createRulesPage(), PAGE_RULES);
         pages.add(statsPanel, PAGE_STATS);
@@ -153,7 +156,9 @@ public class MenuPanel extends JPanel {
         getActionMap().put("back", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (!PAGE_MAIN.equals(currentPage)) {
+                if (PAGE_COMPUTER.equals(currentPage) || PAGE_TWO.equals(currentPage) || PAGE_PUZZLES.equals(currentPage)) {
+                    showPage(PAGE_PLAY);
+                } else if (!PAGE_MAIN.equals(currentPage)) {
                     showPage(PAGE_MAIN);
                 }
             }
@@ -213,6 +218,8 @@ public class MenuPanel extends JPanel {
         SwingUtilities.invokeLater(() -> {
             if (PAGE_MAIN.equals(name) && mainFirstButton != null) {
                 mainFirstButton.requestFocusInWindow();
+            } else if (PAGE_PLAY.equals(name) && playFirstButton != null) {
+                playFirstButton.requestFocusInWindow();
             } else if (PAGE_COMPUTER.equals(name) && computerStartButton != null) {
                 computerStartButton.requestFocusInWindow();
             } else if (PAGE_RULES.equals(name) && rulesBackButton != null) {
@@ -253,15 +260,13 @@ public class MenuPanel extends JPanel {
 
         BufferedImage picture = PieceImages.load("menu_picture.png");
         if (picture != null) {
-            JLabel pictureLabel = new JLabel(new ImageIcon(MenuStyle.scaleToWidth(picture, 200)));
+            JLabel pictureLabel = new JLabel(new ImageIcon(MenuStyle.scaleToWidth(picture, 250)));
             pictureLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
             page.add(pictureLabel);
         }
-        page.add(Box.createVerticalStrut(8));
+        page.add(Box.createVerticalStrut(12));
 
-        mainFirstButton = bigButton("Играть против компьютера", () -> showPage(PAGE_COMPUTER));
-        MenuStyle.Button human = bigButton("Играть против человека", () -> showPage(PAGE_TWO));
-        MenuStyle.Button puzzles = bigButton("Задачи", () -> showPage(PAGE_PUZZLES));
+        mainFirstButton = bigButton("Играть", () -> showPage(PAGE_PLAY));
         MenuStyle.Button rules = bigButton("Правила игры", () -> showPage(PAGE_RULES));
         MenuStyle.Button exit = bigButton("Выход", listener::onExit);
         // Статистика и смена темы (день, вечер, зима): кнопки такой же ширины, как остальные.
@@ -274,12 +279,12 @@ public class MenuPanel extends JPanel {
             repaint();   // перерисовываем меню с новым фоном
         });
 
-        MenuStyle.Button[] buttons = {mainFirstButton, human, puzzles, stats, achievements, theme, rules, exit};
+        MenuStyle.Button[] buttons = {mainFirstButton, stats, achievements, theme, rules, exit};
         for (MenuStyle.Button b : buttons) {
-            b.setPreferredSize(new Dimension(380, 40));   // на главной странице кнопки пониже, чтобы всё поместилось
-            b.setMaximumSize(new Dimension(380, 40));
+            b.setPreferredSize(new Dimension(380, 46));
+            b.setMaximumSize(new Dimension(380, 46));
             page.add(b);
-            page.add(Box.createVerticalStrut(5));
+            page.add(Box.createVerticalStrut(8));
             installKeys(b);
         }
 
@@ -317,6 +322,37 @@ public class MenuPanel extends JPanel {
         tip.setForeground(new Color(0x6B6256));
         tip.setAlignmentX(Component.CENTER_ALIGNMENT);
         page.add(tip);
+        return page;
+    }
+
+    // ---------- Страница «Играть»: выбор режима ----------
+    private JComponent createPlayPage() {
+        JPanel page = column();
+        page.add(Box.createVerticalGlue());
+        page.add(pageTitle("Играть"));
+        page.add(Box.createVerticalStrut(28));
+
+        playFirstButton = bigButton("Против компьютера", () -> showPage(PAGE_COMPUTER));
+        MenuStyle.Button human = bigButton("Против человека", () -> showPage(PAGE_TWO));
+        MenuStyle.Button puzzles = bigButton("Задачи", () -> showPage(PAGE_PUZZLES));
+        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_MAIN));
+
+        String[] hints = {
+            "Выберите сторону и сложность",
+            "Два игрока за одним компьютером",
+            "Расставленные позиции: найдите выигрышный ход"};
+        MenuStyle.Button[] modes = {playFirstButton, human, puzzles};
+        for (int i = 0; i < modes.length; i++) {
+            page.add(modes[i]);
+            page.add(Box.createVerticalStrut(5));
+            page.add(hint(hints[i]));
+            page.add(Box.createVerticalStrut(18));
+            installKeys(modes[i]);
+        }
+        page.add(Box.createVerticalStrut(6));
+        page.add(back);
+        installKeys(back);
+        page.add(Box.createVerticalGlue());
         return page;
     }
 
@@ -380,7 +416,7 @@ public class MenuPanel extends JPanel {
         page.add(Box.createVerticalStrut(30));
         computerStartButton = bigButton("Начать игру", () ->
                 listener.onStart(playAsGeese, !playAsGeese, DEPTHS[depthIndex]));
-        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_MAIN));
+        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_PLAY));
         page.add(computerStartButton);
         page.add(Box.createVerticalStrut(10));
         page.add(back);
@@ -425,7 +461,7 @@ public class MenuPanel extends JPanel {
         puzzleSummary = sectionLabel("");
         page.add(puzzleSummary);
         page.add(Box.createVerticalStrut(10));
-        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_MAIN));
+        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_PLAY));
         page.add(back);
         installKeys(back);
         page.add(Box.createVerticalGlue());
@@ -530,7 +566,7 @@ public class MenuPanel extends JPanel {
             Settings.setTurnSeconds(TURN_SECONDS[turnIndex]);
             listener.onStartTwoPlayers(TURN_SECONDS[turnIndex]);
         });
-        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_MAIN));
+        MenuStyle.Button back = bigButton("Назад", () -> showPage(PAGE_PLAY));
         page.add(twoStartButton);
         page.add(Box.createVerticalStrut(10));
         page.add(back);
