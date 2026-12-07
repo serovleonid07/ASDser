@@ -26,8 +26,10 @@ import javax.swing.Timer;
 //   Вечер: всё то же самое, только вместо бабочек светлячки, а фон затемнён: светит «фонарик» у курсора.
 //   Зима:  идёт снег (курсор разгоняет снежинки ветром), по деревьям можно ударить: упадёт снег,
 //          щелчок по полю выпускает облачко снежинок.
-// Фон — квадратная картинка 1000x1000, растянутая на окно (см. BackgroundImage). Поэтому всё, что привязано
-// к картинке (яблоки, деревья, цветы), считаем в «координатах фона» (0..1000) и переводим в пиксели окна.
+// Фон — квадратная картинка, растянутая на окно (см. BackgroundImage). Всё, что привязано к картинке
+// (кроны, кусты, место яблок и цветов), считаем в «координатах фона» (0..1000) и переводим в пиксели окна.
+// Яблоки, цветы и грибы — отдельный слой, который рисуется кодом поверх фона. Фон они не меняют,
+// поэтому сорванное просто исчезает, а при замене картинок достаточно поправить координаты вверху файла.
 // Эффект рисуется в две стадии: paintBack (сразу после фона, под полем) и paintFront (поверх всего).
 // Использование: создать new ThemeEffects(панель, фон), вызывать paintBack/paintFront из рисования панели,
 // а щелчки мыши по свободным местам передавать в click(x, y). hit(x, y) говорит, нужна ли «рука».
@@ -35,15 +37,19 @@ public class ThemeEffects {
     // ---------- Что есть на картинке (координаты фона, 0..1000) ----------
     // Крупные деревья: {центр x, центр y, радиус x, радиус y} эллипса кроны.
     private static final double[][] CROWNS = {{155, 305, 160, 135}, {850, 295, 140, 115}};
-    // Яблоки на левом дереве (нарисованы на самом фоне).
-    private static final int[] APPLE_X = {72, 87, 144, 166, 156, 142, 79, 116, 179};
-    private static final int[] APPLE_Y = {278, 273, 270, 269, 286, 288, 320, 336, 316};
+    // Яблоки на кронах (рисуются отдельным слоем поверх фона): левое и правое дерево.
+    private static final int[] APPLE_X = {95, 145, 205, 225, 160, 105, 190, 130, 60, 790, 845, 905, 930, 860, 805, 890, 840};
+    private static final int[] APPLE_Y = {262, 225, 255, 320, 318, 345, 385, 395, 330, 262, 225, 255, 315, 320, 345, 375, 350};
     private static final double APPLE_R = 9.5;
-    // Грибы: {левый, верхний, правый, нижний}.
-    private static final int[][] MUSHROOMS = {{225, 905, 275, 950}, {745, 885, 795, 925}};
+    // Кусты на лугу: {центр x, центр y, радиус x, радиус y}. Цветы там не растут.
+    private static final double[][] BUSHES = {{55, 640, 70, 52}, {118, 835, 98, 68}, {972, 640, 70, 50}, {876, 848, 90, 62}};
+    // Грибы (отдельный слой): {левый, верхний, правый, нижний}.
+    private static final int[][] MUSHROOMS = {{230, 890, 275, 930}, {735, 880, 780, 920}};
     // Луг, где растут цветы (по вертикали).
-    private static final int MEADOW_TOP = 540;
-    private static final int MEADOW_BOTTOM = 940;
+    private static final int MEADOW_TOP = 585;
+    private static final int MEADOW_BOTTOM = 930;
+    private static final int FLOWER_COUNT = 46;
+    private static final int[] FLOWER_COLORS = {0xE8403C, 0xF4D03F, 0xFFFFFF, 0xF08CC8, 0x6AA8F0, 0xB070E0};
 
     private static final int APPLE_REGROW_MS = 22000;     // через сколько вырастет новое яблоко
     private static final int FLOWER_REGROW_MS = 35000;    // через сколько вырастет новый цветок
@@ -97,9 +103,6 @@ public class ThemeEffects {
     // ---------- Яблоки ----------
     private final boolean[] appleGone = new boolean[APPLE_X.length];
     private final long[] appleRegrow = new long[APPLE_X.length];
-    private final BufferedImage[] applePatch = new BufferedImage[APPLE_X.length];
-    private final int[] applePatchX = new int[APPLE_X.length];
-    private final int[] applePatchY = new int[APPLE_X.length];
 
     private static final int FALL_MAX = 16;
     private final int[] fallState = new int[FALL_MAX];     // 0 нет, 1 падает, 2 лежит
@@ -113,12 +116,15 @@ public class ThemeEffects {
     private final int[] fallBounces = new int[FALL_MAX];
     private final long[] fallRestStart = new long[FALL_MAX];
 
-    // ---------- Сорванные цветы (заплатки поверх травы) ----------
-    private static final int PATCH_MAX = 64;
-    private final BufferedImage[] patchImg = new BufferedImage[PATCH_MAX];
-    private final int[] patchX = new int[PATCH_MAX];     // положение в пикселях исходной картинки
-    private final int[] patchY = new int[PATCH_MAX];
-    private final long[] patchBorn = new long[PATCH_MAX];
+    // ---------- Цветы (отдельный слой поверх луга) ----------
+    private final double[] flX = new double[FLOWER_COUNT];
+    private final double[] flY = new double[FLOWER_COUNT];       // у основания стебля
+    private final int[] flColor = new int[FLOWER_COUNT];
+    private final int[] flKind = new int[FLOWER_COUNT];          // 0 ромашка (8 лепестков), 1 пять лепестков
+    private final boolean[] flGone = new boolean[FLOWER_COUNT];
+    private final long[] flRegrow = new long[FLOWER_COUNT];
+    private final long[] flBorn = new long[FLOWER_COUNT];
+    private boolean flowersBuilt = false;
 
     // ---------- Частицы ----------
     private static final int PART_MAX = 500;
@@ -240,7 +246,7 @@ public class ThemeEffects {
         }
         updateAmbient(dt);
         updateApples(dt);
-        updatePatches();
+        updateFlowers();
         updateParticles(dt);
     }
 
@@ -272,16 +278,18 @@ public class ThemeEffects {
         pw = orig.getWidth();
         ph = orig.getHeight();
         k = pw / 1000.0;
-        pix = orig.getRGB(0, 0, pw, ph, null, 0, pw);
         for (int i = 0; i < APPLE_X.length; i++) {
             appleGone[i] = false;
-            applePatch[i] = null;
         }
         for (int i = 0; i < FALL_MAX; i++) {
             fallState[i] = 0;
         }
-        for (int i = 0; i < PATCH_MAX; i++) {
-            patchImg[i] = null;
+        if (!flowersBuilt) {
+            buildFlowers();
+        }
+        for (int i = 0; i < FLOWER_COUNT; i++) {
+            flGone[i] = false;
+            flBorn[i] = 0;
         }
         for (int i = 0; i < PART_MAX; i++) {
             plife[i] = 0;
@@ -392,9 +400,6 @@ public class ThemeEffects {
     private void pickApple(int i) {
         appleGone[i] = true;
         appleRegrow[i] = System.currentTimeMillis() + APPLE_REGROW_MS;
-        if (applePatch[i] == null) {
-            buildApplePatch(i);
-        }
         dropApple(APPLE_X[i], APPLE_Y[i]);
         for (int n = 0; n < 3; n++) {
             spawn(P_LEAF, screenX(APPLE_X[i]), screenY(APPLE_Y[i]), (rnd.nextDouble() - 0.5) * 60,
@@ -442,330 +447,182 @@ public class ThemeEffects {
 
     // ---------- Цветы ----------
 
-    // Трава: зелёный сильнее красного и синего. Всё остальное — лепестки, ягоды, грибы.
-    private static boolean isGrass(int rgb) {
-        int r = (rgb >> 16) & 255;
-        int g = (rgb >> 8) & 255;
-        int b = rgb & 255;
-        return g > r + 10 && g > b + 15;
-    }
-
-    // Красноватый пиксель (яблоко).
-    private static boolean isRed(int rgb) {
-        int r = (rgb >> 16) & 255;
-        int g = (rgb >> 8) & 255;
-        int b = rgb & 255;
-        return r > g + 55 && r > b + 45;
-    }
-
-    // Увеличивает маску на один пиксель во все стороны.
-    private static boolean[] dilate(boolean[] mask, int side) {
-        boolean[] result = mask.clone();
-        for (int y = 0; y < side; y++) {
-            for (int x = 0; x < side; x++) {
-                if (!mask[y * side + x]) {
-                    continue;
-                }
-                for (int dy = -1; dy <= 1; dy++) {
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int nx = x + dx;
-                        int ny = y + dy;
-                        if (nx >= 0 && ny >= 0 && nx < side && ny < side) {
-                            result[ny * side + nx] = true;
-                        }
-                    }
+    // Раскладывает цветы по лугу (один раз, всегда одинаково), обходя кусты и грибы.
+    private void buildFlowers() {
+        flowersBuilt = true;
+        Random r = new Random(11);
+        double[][] list = new double[FLOWER_COUNT][];
+        int n = 0;
+        int guard = 0;
+        while (n < FLOWER_COUNT && guard++ < 5000) {
+            double x = 25 + r.nextDouble() * 950;
+            double y = MEADOW_TOP + r.nextDouble() * (MEADOW_BOTTOM - MEADOW_TOP);
+            boolean ok = true;
+            for (double[] b : BUSHES) {
+                double ex = (x - b[0]) / (b[2] * 1.15);
+                double ey = (y - b[1]) / (b[3] * 1.2);
+                if (ex * ex + ey * ey < 1) {
+                    ok = false;
                 }
             }
-        }
-        return result;
-    }
-
-    // Лежит ли пиксель картинки (ix, iy) в уже закрашенном месте.
-    private boolean insidePatch(int ix, int iy) {
-        for (int i = 0; i < PATCH_MAX; i++) {
-            if (patchImg[i] != null && ix >= patchX[i] && iy >= patchY[i]
-                    && ix < patchX[i] + patchImg[i].getWidth() && iy < patchY[i] + patchImg[i].getHeight()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Пробует сорвать цветок в точке фона (bx, by). Если act = false, только проверяет, есть ли там цветок.
-    private boolean pickFlower(double bgX, double bgY, boolean act, int screenPx, int screenPy) {
-        if (pix == null || bgY < MEADOW_TOP || bgY > MEADOW_BOTTOM || bgX < 0 || bgX > 1000) {
-            return false;
-        }
-        int cx = (int) (bgX * k);
-        int cy = (int) (bgY * k);
-        if (cx < 0 || cy < 0 || cx >= pw || cy >= ph) {
-            return false;
-        }
-        int startColor = pix[cy * pw + cx];
-        if (isGrass(startColor) || insidePatch(cx, cy)) {
-            return false;
-        }
-        if (!act) {
-            return true;
-        }
-
-        // Заливка: собираем все «не травяные» пиксели вокруг точки (в пределах круга).
-        int radius = (int) Math.ceil(16 * k);
-        int side = 2 * radius + 1;
-        boolean[] mask = new boolean[side * side];
-        int[] queue = new int[side * side];
-        int head = 0;
-        int tail = 0;
-        mask[radius * side + radius] = true;
-        queue[tail++] = radius * side + radius;
-        while (head < tail) {
-            int cur = queue[head++];
-            int qx = cur % side;
-            int qy = cur / side;
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    int nx = qx + dx;
-                    int ny = qy + dy;
-                    if (nx < 0 || ny < 0 || nx >= side || ny >= side || mask[ny * side + nx]) {
-                        continue;
-                    }
-                    if ((nx - radius) * (nx - radius) + (ny - radius) * (ny - radius) > radius * radius) {
-                        continue;
-                    }
-                    int gx = cx - radius + nx;
-                    int gy = cy - radius + ny;
-                    if (gx < 0 || gy < 0 || gx >= pw || gy >= ph || isGrass(pix[gy * pw + gx])) {
-                        continue;
-                    }
-                    mask[ny * side + nx] = true;
-                    queue[tail++] = ny * side + nx;
+            for (int[] m : MUSHROOMS) {
+                if (x > m[0] - 25 && x < m[2] + 25 && y > m[1] - 40 && y < m[3] + 25) {
+                    ok = false;
                 }
             }
-        }
-        if (tail < 6) {
-            return false;
-        }
-        mask = dilate(dilate(mask, side), side);
-        makePatch(mask, side, cx - radius, cy - radius, false);
-        int rgb = startColor & 0xFFFFFF;
-        for (int n = 0; n < 6; n++) {
-            spawn(P_SPARK, screenPx, screenPy, (rnd.nextDouble() - 0.5) * 140, -40 - rnd.nextDouble() * 80,
-                    0.9 + rnd.nextDouble() * 0.4, 3.5 * uiScale, rgb, 260);
-        }
-        return true;
-    }
-
-    // Делает «заплатку» по маске: закрашивает отмеченные пиксели цветом соседней травы (или листвы).
-    // mask — квадрат side x side, его левый верхний угол лежит в пикселе картинки (x0, y0).
-    // Возвращает номер ячейки заплатки.
-    private int makePatch(boolean[] mask, int side, int x0, int y0, boolean forApple) {
-        int minX = side;
-        int minY = side;
-        int maxX = -1;
-        int maxY = -1;
-        for (int y = 0; y < side; y++) {
-            for (int x = 0; x < side; x++) {
-                if (mask[y * side + x]) {
-                    minX = Math.min(minX, x);
-                    maxX = Math.max(maxX, x);
-                    minY = Math.min(minY, y);
-                    maxY = Math.max(maxY, y);
+            for (int i = 0; i < n && ok; i++) {
+                if (Math.hypot(x - list[i][0], y - list[i][1]) < 34) {
+                    ok = false;
                 }
             }
-        }
-        if (maxX < 0) {
-            return -1;
-        }
-        int bw = maxX - minX + 1;
-        int bh = maxY - minY + 1;
-
-        // Средний цвет вокруг: смотрим кольцо шириной 8 пикселей около маски.
-        int sumR = 0;
-        int sumG = 0;
-        int sumB = 0;
-        int count = 0;
-        int pad = 8;
-        for (int y = minY - pad; y <= maxY + pad; y++) {
-            for (int x = minX - pad; x <= maxX + pad; x++) {
-                int gx = x0 + x;
-                int gy = y0 + y;
-                if (gx < 0 || gy < 0 || gx >= pw || gy >= ph) {
-                    continue;
-                }
-                if (x >= 0 && y >= 0 && x < side && y < side && mask[y * side + x]) {
-                    continue;
-                }
-                int c = pix[gy * pw + gx];
-                boolean good = forApple ? !isRed(c) && isGrass(c) : isGrass(c);
-                if (good) {
-                    sumR += (c >> 16) & 255;
-                    sumG += (c >> 8) & 255;
-                    sumB += c & 255;
-                    count++;
-                }
+            if (ok) {
+                list[n++] = new double[]{x, y};
             }
         }
-        int baseR = count > 0 ? sumR / count : 129;
-        int baseG = count > 0 ? sumG / count : 193;
-        int baseB = count > 0 ? sumB / count : 101;
-
-        // Каждую строку заполняем цветом, плавно переходящим от левого соседа к правому:
-        // так сохраняются горизонтальные полосы травы и заплатка не видна.
-        BufferedImage img = new BufferedImage(bw, bh, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < bh; y++) {
-            for (int x = 0; x < bw; x++) {
-                int mx0 = minX + x;
-                int my0 = minY + y;
-                if (!mask[my0 * side + mx0]) {
-                    continue;
-                }
-                int left = -1;
-                int leftDist = 0;
-                for (int d = 1; d <= 14 && left < 0; d++) {
-                    left = cleanPixel(mask, side, x0, y0, mx0 - d, my0, forApple);
-                    leftDist = d;
-                }
-                int right = -1;
-                int rightDist = 0;
-                for (int d = 1; d <= 14 && right < 0; d++) {
-                    right = cleanPixel(mask, side, x0, y0, mx0 + d, my0, forApple);
-                    rightDist = d;
-                }
-                int base = 0xFF000000 | (baseR << 16) | (baseG << 8) | baseB;
-                int color;
-                if (left >= 0 && right >= 0) {
-                    double part = (double) leftDist / (leftDist + rightDist);
-                    color = mix(left, right, part);
-                } else if (left >= 0) {
-                    color = left;
-                } else if (right >= 0) {
-                    color = right;
-                } else {
-                    color = base;
-                }
-                int noise = 0;
-                int r = Math.max(0, Math.min(255, ((color >> 16) & 255) + noise));
-                int g = Math.max(0, Math.min(255, ((color >> 8) & 255) + noise));
-                int b = Math.max(0, Math.min(255, (color & 255) + noise));
-                img.setRGB(x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
-            }
+        java.util.Arrays.sort(list, 0, n, (a, b) -> Double.compare(a[1], b[1]));   // дальние рисуем первыми
+        for (int i = 0; i < n; i++) {
+            flX[i] = list[i][0];
+            flY[i] = list[i][1];
+            flColor[i] = FLOWER_COLORS[r.nextInt(FLOWER_COLORS.length)];
+            flKind[i] = flColor[i] == 0xFFFFFF || r.nextBoolean() ? 0 : 1;
         }
-
-        if (forApple) {
-            lastPatchImage = img;
-            lastPatchX = x0 + minX;
-            lastPatchY = y0 + minY;
-            return 0;
-        }
-        // Свободная ячейка (если все заняты, заменяем самую старую).
-        int slot = 0;
-        for (int i = 0; i < PATCH_MAX; i++) {
-            if (patchImg[i] == null) {
-                slot = i;
-                break;
-            }
-            if (patchBorn[i] < patchBorn[slot]) {
-                slot = i;
-            }
-        }
-        patchImg[slot] = img;
-        patchX[slot] = x0 + minX;
-        patchY[slot] = y0 + minY;
-        patchBorn[slot] = System.currentTimeMillis();
-        return slot;
-    }
-
-    // Цвет «чистого» пикселя картинки рядом с заплаткой или -1, если пиксель в маске или это не трава (не листва).
-    // (mx, my) — координаты в маске, (x0, y0) — где маска лежит на картинке.
-    private int cleanPixel(boolean[] mask, int side, int x0, int y0, int mx, int my, boolean forApple) {
-        if (mx >= 0 && my >= 0 && mx < side && my < side && mask[my * side + mx]) {
-            return -1;
-        }
-        int gx = x0 + mx;
-        int gy = y0 + my;
-        if (gx < 0 || gy < 0 || gx >= pw || gy >= ph) {
-            return -1;
-        }
-        int c = pix[gy * pw + gx];
-        boolean good = forApple ? !isRed(c) && isGrass(c) : isGrass(c);
-        return good ? c : -1;
-    }
-
-    // Смешивает два цвета: part = 0 даёт a, part = 1 даёт b.
-    private static int mix(int a, int b, double part) {
-        int r = (int) (((a >> 16) & 255) * (1 - part) + ((b >> 16) & 255) * part);
-        int g = (int) (((a >> 8) & 255) * (1 - part) + ((b >> 8) & 255) * part);
-        int bl = (int) ((a & 255) * (1 - part) + (b & 255) * part);
-        return 0xFF000000 | (r << 16) | (g << 8) | bl;
-    }
-
-    // Результат makePatch для яблок (яблочные заплатки хранятся отдельно).
-    private BufferedImage lastPatchImage = null;
-    private int lastPatchX = 0;
-    private int lastPatchY = 0;
-
-    // Строит заплатку на место яблока i: закрашиваем красные пиксели около яблока цветом листвы.
-    // Берём только те пиксели, которые ближе к этому яблоку, чем к соседним (чтобы не «откусить» соседа).
-    private void buildApplePatch(int i) {
-        int radius = (int) Math.ceil(13 * k);
-        int side = 2 * radius + 1;
-        int centerX = (int) Math.round(APPLE_X[i] * k);
-        int centerY = (int) Math.round(APPLE_Y[i] * k);
-        boolean[] mask = new boolean[side * side];
-        for (int y = 0; y < side; y++) {
-            for (int x = 0; x < side; x++) {
-                int gx = centerX - radius + x;
-                int gy = centerY - radius + y;
-                if (gx < 0 || gy < 0 || gx >= pw || gy >= ph || !isRed(pix[gy * pw + gx])) {
-                    continue;
-                }
-                if (nearestApple(gx, gy) == i) {
-                    mask[y * side + x] = true;
-                }
-            }
-        }
-        mask = dilate(mask, side);
-        for (int y = 0; y < side; y++) {          // после расширения снова оставляем только «свою» часть
-            for (int x = 0; x < side; x++) {
-                if (mask[y * side + x] && nearestApple(centerX - radius + x, centerY - radius + y) != i) {
-                    mask[y * side + x] = false;
-                }
-            }
-        }
-        lastPatchImage = null;
-        makePatch(mask, side, centerX - radius, centerY - radius, true);
-        applePatch[i] = lastPatchImage;
-        applePatchX[i] = lastPatchX;
-        applePatchY[i] = lastPatchY;
-        if (applePatch[i] == null) {
-            applePatch[i] = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        for (int i = n; i < FLOWER_COUNT; i++) {
+            flGone[i] = true;
+            flRegrow[i] = Long.MAX_VALUE;
         }
     }
 
-    // Номер ближайшего яблока к пикселю картинки (gx, gy).
-    private int nearestApple(int gx, int gy) {
-        int best = 0;
+    // Размер цветка: чем ниже по картинке (ближе), тем крупнее (единицы фона).
+    private static double flowerSize(double y) {
+        return 4.5 + Math.max(0, y - 560) / 370.0 * 4.5;
+    }
+
+    // Центр цветка (головки) в координатах фона.
+    private double flowerHeadY(int i) {
+        return flY[i] - flowerSize(flY[i]) * 3.1;
+    }
+
+    // Срывает цветок i: он исчезает и вырастет снова.
+    private void pickFlowerAt(int i) {
+        flGone[i] = true;
+        flRegrow[i] = System.currentTimeMillis() + FLOWER_REGROW_MS;
+        double sx0 = screenX(flX[i]);
+        double sy0 = screenY(flowerHeadY(i));
+        for (int n = 0; n < 8; n++) {
+            spawn(P_SPARK, sx0, sy0, (rnd.nextDouble() - 0.5) * 140, -40 - rnd.nextDouble() * 80,
+                    0.9 + rnd.nextDouble() * 0.4, 3.5 * uiScale, flColor[i], 260);
+        }
+    }
+
+    // Возвращает выросшие цветы.
+    private void updateFlowers() {
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < FLOWER_COUNT; i++) {
+            if (flGone[i] && now >= flRegrow[i]) {
+                flGone[i] = false;
+                flBorn[i] = now;
+                for (int n = 0; n < 3; n++) {
+                    spawn(P_SPARK, screenX(flX[i]), screenY(flowerHeadY(i)), (rnd.nextDouble() - 0.5) * 50,
+                            (rnd.nextDouble() - 0.5) * 50, 0.7, 2.5 * uiScale, 0xFFFFFF, 0);
+                }
+            }
+        }
+    }
+
+    // Цветок под точкой фона (bgX, bgY) или -1.
+    private int flowerAt(double bgX, double bgY) {
+        int best = -1;
         double bestDist = Double.MAX_VALUE;
-        for (int a = 0; a < APPLE_X.length; a++) {
-            double dx = gx - APPLE_X[a] * k;
-            double dy = gy - APPLE_Y[a] * k;
-            double d = dx * dx + dy * dy;
-            if (d < bestDist) {
+        for (int i = 0; i < FLOWER_COUNT; i++) {
+            if (flGone[i]) {
+                continue;
+            }
+            double sz = flowerSize(flY[i]);
+            double d = Math.hypot(bgX - flX[i], bgY - flowerHeadY(i));
+            if (d < sz * 1.9 + 3 && d < bestDist) {
                 bestDist = d;
-                best = a;
+                best = i;
             }
         }
         return best;
     }
 
-    // Убирает заплатки, когда цветы выросли заново.
-    private void updatePatches() {
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < PATCH_MAX; i++) {
-            if (patchImg[i] != null && now - patchBorn[i] > FLOWER_REGROW_MS) {
-                patchImg[i] = null;
+    // Рисует цветок со стеблем и листиками (координаты фона).
+    private void drawFlower(Graphics2D g0, int i, long now) {
+        Graphics2D g = (Graphics2D) g0.create();
+        double dim = theme == Settings.THEME_EVENING ? 0.74 : 1;
+        double sz = flowerSize(flY[i]);
+        double grow = flBorn[i] == 0 ? 1 : Math.min(1, (now - flBorn[i]) / 450.0);
+        double x = flX[i];
+        double y0 = flY[i];
+        double h = sz * 3.1 * grow;
+        double sway = Math.sin(time * 1.4 + x * 0.05) * sz * 0.18;
+        double hx = x + sway;
+        double hy = y0 - h;
+        // тень на траве
+        g.setColor(new Color(0, 0, 0, 38));
+        g.fill(new Ellipse2D.Double(x - sz * 0.9, y0 - sz * 0.2, sz * 2, sz * 0.6));
+        // стебель и листики
+        g.setColor(shade(0x3E8A3C, dim));
+        g.setStroke(new BasicStroke((float) (sz * 0.2), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(new java.awt.geom.QuadCurve2D.Double(x, y0, x - sway * 0.2, y0 - h * 0.5, hx, hy));
+        g.setColor(shade(0x56A64A, dim));
+        g.fill(new Ellipse2D.Double(x - sz * 1.15, y0 - h * 0.45, sz * 1.1, sz * 0.5));
+        g.fill(new Ellipse2D.Double(x + sz * 0.05, y0 - h * 0.28, sz * 1.0, sz * 0.46));
+        // головка
+        double r = sz * grow;
+        int petal = flColor[i];
+        if (flKind[i] == 0) {
+            for (int a = 0; a < 8; a++) {
+                double ang = a * Math.PI / 4;
+                double pxx = hx + Math.cos(ang) * r * 0.78;
+                double pyy = hy + Math.sin(ang) * r * 0.78;
+                g.setColor(shade(petal, dim));
+                g.fill(new Ellipse2D.Double(pxx - r * 0.42, pyy - r * 0.42, r * 0.84, r * 0.84));
+                g.setColor(new Color(0, 0, 0, 28));
+                g.draw(new Ellipse2D.Double(pxx - r * 0.42, pyy - r * 0.42, r * 0.84, r * 0.84));
+            }
+        } else {
+            for (int a = 0; a < 5; a++) {
+                double ang = a * 2 * Math.PI / 5 - Math.PI / 2;
+                double pxx = hx + Math.cos(ang) * r * 0.85;
+                double pyy = hy + Math.sin(ang) * r * 0.85;
+                g.setColor(shade(petal, dim));
+                g.fill(new Ellipse2D.Double(pxx - r * 0.55, pyy - r * 0.55, r * 1.1, r * 1.1));
+                g.setColor(new Color(0, 0, 0, 28));
+                g.draw(new Ellipse2D.Double(pxx - r * 0.55, pyy - r * 0.55, r * 1.1, r * 1.1));
             }
         }
+        g.setColor(shade(flKind[i] == 0 ? 0xF2B01E : 0xFFE680, dim));
+        g.fill(new Ellipse2D.Double(hx - r * 0.42, hy - r * 0.42, r * 0.84, r * 0.84));
+        g.setColor(new Color(255, 255, 255, 110));
+        g.fill(new Ellipse2D.Double(hx - r * 0.3, hy - r * 0.32, r * 0.3, r * 0.22));
+        g.dispose();
+    }
+
+    // Рисует гриб в рамке box (координаты фона).
+    private void drawMushroom(Graphics2D g0, int[] box) {
+        Graphics2D g = (Graphics2D) g0.create();
+        double dim = theme == Settings.THEME_EVENING ? 0.74 : 1;
+        double bw = box[2] - box[0];
+        double bh = box[3] - box[1];
+        double cx = box[0] + bw / 2;
+        g.setColor(new Color(0, 0, 0, 55));
+        g.fill(new Ellipse2D.Double(box[0] + bw * 0.05, box[3] - bh * 0.1, bw * 0.95, bh * 0.2));
+        g.setColor(shade(0xF1E6CC, dim));
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(cx - bw * 0.16, box[1] + bh * 0.45, bw * 0.32, bh * 0.52, 6, 6));
+        g.setColor(shade(0xC9B994, dim));
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(cx + bw * 0.04, box[1] + bh * 0.45, bw * 0.12, bh * 0.52, 6, 6));
+        g.setColor(shade(0xD33A2C, dim));
+        g.fill(new java.awt.geom.Arc2D.Double(box[0], box[1], bw, bh * 0.95, 0, 180, java.awt.geom.Arc2D.CHORD));
+        g.setColor(shade(0x9C241B, dim));
+        g.fill(new java.awt.geom.Arc2D.Double(box[0] + bw * 0.04, box[1] + bh * 0.28, bw * 0.92, bh * 0.45, 180, 180,
+                java.awt.geom.Arc2D.CHORD));
+        g.setColor(shade(0xFFFFFF, dim));
+        g.fill(new Ellipse2D.Double(cx - bw * 0.3, box[1] + bh * 0.2, bw * 0.17, bh * 0.14));
+        g.fill(new Ellipse2D.Double(cx + bw * 0.1, box[1] + bh * 0.12, bw * 0.2, bh * 0.16));
+        g.fill(new Ellipse2D.Double(cx - bw * 0.06, box[1] + bh * 0.3, bw * 0.12, bh * 0.1));
+        g.dispose();
     }
 
     // ---------- Щелчки ----------
@@ -861,7 +718,11 @@ public class ThemeEffects {
                 }
             }
             // Цветы.
-            if (pickFlower(bgX, bgY, act, x, y)) {
+            int flower = flowerAt(bgX, bgY);
+            if (flower >= 0) {
+                if (act) {
+                    pickFlowerAt(flower);
+                }
                 return true;
             }
         }
@@ -1143,7 +1004,7 @@ public class ThemeEffects {
 
     // ---------- Рисование: нижний слой ----------
 
-    // Рисуется сразу после фона (под полем): заплатки на месте сорванного, лежащие яблоки, тьма с фонариком.
+    // Рисуется сразу после фона (под полем): грибы, цветы, яблоки, падающие яблоки, тьма с фонариком.
     public void paintBack(Graphics2D g0) {
         setViewport();
         checkTheme();
@@ -1159,21 +1020,19 @@ public class ThemeEffects {
             gb.translate(ox, oy);
             gb.scale(s, s);          // дальше рисуем в координатах фона
             long now = System.currentTimeMillis();
-            double inv = 1.0 / k;
+            for (int[] box : MUSHROOMS) {
+                drawMushroom(gb, box);
+            }
+            for (int i = 0; i < FLOWER_COUNT; i++) {
+                if (!flGone[i]) {
+                    drawFlower(gb, i, now);
+                }
+            }
             for (int i = 0; i < APPLE_X.length; i++) {
-                if (appleGone[i] && applePatch[i] != null) {
-                    gb.drawImage(applePatch[i], new AffineTransform(inv, 0, 0, inv, applePatchX[i] * inv, applePatchY[i] * inv),
-                            null);
+                if (!appleGone[i]) {
+                    drawApple(gb, APPLE_X[i], APPLE_Y[i], APPLE_R, 0, 1f);
                 }
             }
-            for (int i = 0; i < PATCH_MAX; i++) {
-                if (patchImg[i] != null) {
-                    float fade = (float) Math.min(1, (now - patchBorn[i]) / 120.0);
-                    gb.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, fade));
-                    gb.drawImage(patchImg[i], new AffineTransform(inv, 0, 0, inv, patchX[i] * inv, patchY[i] * inv), null);
-                }
-            }
-            gb.setComposite(java.awt.AlphaComposite.SrcOver);
             for (int i = 0; i < FALL_MAX; i++) {
                 if (fallState[i] != 0) {
                     drawFallenApple(gb, i, now);
