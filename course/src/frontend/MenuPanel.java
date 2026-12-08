@@ -53,6 +53,10 @@ public class MenuPanel extends JPanel {
 
         // Выйти из программы.
         void onExit();
+
+        // Пользователь переключил полноэкранный режим (значение уже записано в Settings).
+        default void onToggleFullscreen() {
+        }
     }
 
     private static final String PAGE_MAIN = "main";
@@ -279,17 +283,15 @@ public class MenuPanel extends JPanel {
         // Статистика и смена темы (день, вечер, зима): кнопки такой же ширины, как остальные.
         MenuStyle.Button stats = bigButton("Статистика", () -> showPage(PAGE_STATS));
         MenuStyle.Button achievements = bigButton("Достижения", () -> showPage(PAGE_ACH));
-        MenuStyle.Button theme = bigButton("Тема: " + Settings.THEME_NAMES[Settings.getTheme()], null);
-        theme.addActionListener(e -> {
-            Settings.setTheme((Settings.getTheme() + 1) % Settings.THEME_NAMES.length);
-            theme.setText("Тема: " + Settings.THEME_NAMES[Settings.getTheme()]);
-            repaint();   // перерисовываем меню с новым фоном
-        });
-
-        MenuStyle.Button[] buttons = {mainFirstButton, stats, achievements, theme, rules, exit};
-        for (MenuStyle.Button b : buttons) {
+        MenuStyle.Button[] buttons = {mainFirstButton, stats, achievements, rules, exit};
+        for (int i = 0; i < buttons.length; i++) {
+            MenuStyle.Button b = buttons[i];
             b.setPreferredSize(new Dimension(380, 46));
             b.setMaximumSize(new Dimension(380, 46));
+            if (i == 3) {
+                page.add(createThemeSelector());     // выбор темы стрелками или списком, перед «Правилами»
+                page.add(Box.createVerticalStrut(8));
+            }
             page.add(b);
             page.add(Box.createVerticalStrut(8));
             installKeys(b);
@@ -307,10 +309,16 @@ public class MenuPanel extends JPanel {
             Settings.setSound(!Settings.isSound());
             soundButton.setText(toggleText("Звук", Settings.isSound()));
         });
-        for (MenuStyle.Button b : new MenuStyle.Button[]{effectsButton, soundButton}) {
-            b.setPreferredSize(new Dimension(187, 34));
-            b.setMaximumSize(new Dimension(187, 34));
-            b.setFont(MenuStyle.font(Font.BOLD, 14));
+        MenuStyle.Button screenButton = bigButton(screenText(), null);
+        screenButton.addActionListener(e -> {
+            Settings.setFullscreen(!Settings.isFullscreen());
+            screenButton.setText(screenText());
+            listener.onToggleFullscreen();
+        });
+        for (MenuStyle.Button b : new MenuStyle.Button[]{effectsButton, soundButton, screenButton}) {
+            b.setPreferredSize(new Dimension(122, 34));
+            b.setMaximumSize(new Dimension(122, 34));
+            b.setFont(MenuStyle.font(Font.BOLD, 13));
             installKeys(b);
         }
         JPanel toggles = new JPanel();
@@ -318,7 +326,10 @@ public class MenuPanel extends JPanel {
         toggles.setLayout(new BoxLayout(toggles, BoxLayout.X_AXIS));
         toggles.add(effectsButton);
         toggles.add(Box.createHorizontalStrut(6));
+        toggles.add(Box.createHorizontalStrut(6));
         toggles.add(soundButton);
+        toggles.add(Box.createHorizontalStrut(6));
+        toggles.add(screenButton);
         toggles.setMaximumSize(new Dimension(380, 36));
         toggles.setAlignmentX(Component.CENTER_ALIGNMENT);
         page.add(toggles);
@@ -330,6 +341,72 @@ public class MenuPanel extends JPanel {
         tip.setAlignmentX(Component.CENTER_ALIGNMENT);
         page.add(tip);
         return page;
+    }
+
+    private static String screenText() {
+        return Settings.isFullscreen() ? "Экран: полный" : "Экран: окно";
+    }
+
+    // Выбор темы: стрелки по бокам листают темы, средняя кнопка открывает список. Влево/вправо на ней тоже листают.
+    private JComponent createThemeSelector() {
+        MenuStyle.Button prev = bigButton("‹", null);
+        MenuStyle.Button next = bigButton("›", null);
+        MenuStyle.Button middle = bigButton(themeText(), null);
+        prev.setFont(MenuStyle.font(Font.BOLD, 26));
+        next.setFont(MenuStyle.font(Font.BOLD, 26));
+        Runnable refresh = () -> {
+            middle.setText(themeText());
+            repaint();    // перерисовываем меню с новым фоном
+        };
+        prev.addActionListener(e -> {
+            Settings.setTheme((Settings.getTheme() + Settings.THEME_NAMES.length - 1) % Settings.THEME_NAMES.length);
+            refresh.run();
+        });
+        next.addActionListener(e -> {
+            Settings.setTheme((Settings.getTheme() + 1) % Settings.THEME_NAMES.length);
+            refresh.run();
+        });
+        middle.addActionListener(e -> {
+            javax.swing.JPopupMenu popup = new javax.swing.JPopupMenu();
+            for (int i = 0; i < Settings.THEME_NAMES.length; i++) {
+                final int index = i;
+                javax.swing.JMenuItem item = new javax.swing.JMenuItem(Settings.THEME_NAMES[i]);
+                item.setFont(MenuStyle.font(index == Settings.getTheme() ? Font.BOLD : Font.PLAIN, 16));
+                item.addActionListener(ev -> {
+                    Settings.setTheme(index);
+                    refresh.run();
+                });
+                popup.add(item);
+            }
+            popup.setPreferredSize(new Dimension(middle.getWidth(), 34 * Settings.THEME_NAMES.length + 6));
+            popup.show(middle, 0, middle.getHeight());
+        });
+        for (MenuStyle.Button b : new MenuStyle.Button[]{prev, middle, next}) {
+            installKeys(b);
+        }
+        bindKey(middle, KeyEvent.VK_LEFT, prev::doClick);
+        bindKey(middle, KeyEvent.VK_RIGHT, next::doClick);
+        prev.setPreferredSize(new Dimension(56, 46));
+        prev.setMaximumSize(new Dimension(56, 46));
+        next.setPreferredSize(new Dimension(56, 46));
+        next.setMaximumSize(new Dimension(56, 46));
+        middle.setPreferredSize(new Dimension(260, 46));
+        middle.setMaximumSize(new Dimension(260, 46));
+        JPanel row = new JPanel();
+        row.setOpaque(false);
+        row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
+        row.add(prev);
+        row.add(Box.createHorizontalStrut(4));
+        row.add(middle);
+        row.add(Box.createHorizontalStrut(4));
+        row.add(next);
+        row.setMaximumSize(new Dimension(380, 46));
+        row.setAlignmentX(Component.CENTER_ALIGNMENT);
+        return row;
+    }
+
+    private static String themeText() {
+        return "Тема: " + Settings.THEME_NAMES[Settings.getTheme()] + " ▾";
     }
 
     // ---------- Страница «Играть»: выбор режима ----------

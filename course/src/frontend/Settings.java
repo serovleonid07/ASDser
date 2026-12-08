@@ -46,6 +46,7 @@ public class Settings {
     private static int turnSeconds = 0;      // время на ход для двух игроков (0 = без таймера)
     private static boolean effects = true;     // живые эффекты тем (яблоки, снег, фонарик...)
     private static boolean sound = true;       // звуки
+    private static boolean fullscreen = true;  // полноэкранный режим (по умолчанию включён)
     private static boolean loaded = false;
 
     // ---------- Тема ----------
@@ -58,6 +59,19 @@ public class Settings {
     public static void setTheme(int value) {
         load();
         theme = value;
+        save();
+    }
+
+    // ---------- Полноэкранный режим ----------
+
+    public static boolean isFullscreen() {
+        load();
+        return fullscreen;
+    }
+
+    public static void setFullscreen(boolean value) {
+        load();
+        fullscreen = value;
         save();
     }
 
@@ -170,6 +184,7 @@ public class Settings {
             String line5 = reader.readLine();
             String line6 = reader.readLine();   // строки 6-7 тоже могут отсутствовать в старом файле
             String line7 = reader.readLine();
+            String line8 = reader.readLine();   // строка 8: полный экран (в старых файлах нет)
             int newTheme = Integer.parseInt(line1.trim());
             String[] parts = line2.trim().split(" ");
             int[][] newStats = new int[LEVELS][3];
@@ -187,11 +202,13 @@ public class Settings {
             int newSeconds = line5 == null ? 0 : Integer.parseInt(line5.trim());
             boolean newEffects = line6 == null || !line6.trim().equals("0");
             boolean newSound = line7 == null || !line7.trim().equals("0");
+            boolean newFullscreen = line8 == null || !line8.trim().equals("0");
             // Всё прочиталось: применяем.
             solvedMask = newMask;
             turnSeconds = newSeconds;
             effects = newEffects;
             sound = newSound;
+            fullscreen = newFullscreen;
             humanStats[0] = newHuman[0];
             humanStats[1] = newHuman[1];
             humanStats[2] = newHuman[2];
@@ -222,6 +239,7 @@ public class Settings {
             text.append(turnSeconds).append("\n");
             text.append(effects ? 1 : 0).append("\n");
             text.append(sound ? 1 : 0).append("\n");
+            text.append(fullscreen ? 1 : 0).append("\n");
             writer.write(text.toString());
         } catch (IOException e) {
             // не страшно

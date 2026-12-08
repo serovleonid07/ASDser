@@ -104,6 +104,11 @@ public class GameWindow extends JFrame {
             public void onExit() {
                 System.exit(0);
             }
+
+            @Override
+            public void onToggleFullscreen() {
+                applyScreenMode();
+            }
         });
 
         root.add(menuPanel, "menu");
@@ -117,11 +122,30 @@ public class GameWindow extends JFrame {
         menuBar = createMenu();
         pack();
         setLocationRelativeTo(null);
-        // Сразу открываем окно на весь экран (панель задач не закрываем).
-        setBounds(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds());
-        setExtendedState(JFrame.MAXIMIZED_BOTH);
+        applyScreenMode();       // по умолчанию полный экран, в настройках можно переключить на окно
 
         showMenu();   // при запуске показываем стартовое меню
+    }
+
+    // Полный экран (без рамки, поверх панели задач) или обычное окно на весь рабочий стол.
+    private void applyScreenMode() {
+        boolean full = Settings.isFullscreen();
+        boolean wasVisible = isVisible();
+        if (isUndecorated() != full) {
+            dispose();                 // рамку можно менять только у скрытого окна
+            setUndecorated(full);
+        }
+        if (full) {
+            setExtendedState(JFrame.NORMAL);
+            setBounds(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
+                    .getDefaultConfiguration().getBounds());
+        } else {
+            setBounds(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds());
+            setExtendedState(JFrame.MAXIMIZED_BOTH);
+        }
+        if (wasVisible) {
+            setVisible(true);
+        }
     }
 
     // ---------- Меню ----------
@@ -176,6 +200,12 @@ public class GameWindow extends JFrame {
         javax.swing.JCheckBoxMenuItem soundItem = new javax.swing.JCheckBoxMenuItem("Звук", Settings.isSound());
         soundItem.addActionListener(e -> Settings.setSound(soundItem.isSelected()));
         theme.add(soundItem);
+        javax.swing.JCheckBoxMenuItem fullItem = new javax.swing.JCheckBoxMenuItem("Полный экран", Settings.isFullscreen());
+        fullItem.addActionListener(e -> {
+            Settings.setFullscreen(fullItem.isSelected());
+            applyScreenMode();
+        });
+        theme.add(fullItem);
         bar.add(theme);
 
         JMenu help = new JMenu("Справка");
