@@ -222,8 +222,7 @@ public class AchievementsPanel extends JPanel {
             g.drawString(fit(g, secret ? "???" : d.title, textW), textX, y + 25);
             g.setFont(MenuStyle.font(Font.PLAIN, 12));
             g.setColor(new Color(0x6B6256));
-            drawWrapped(g, secret ? "Скрытое достижение: условие станет известно, когда вы его получите. "
-                    + "Намёки ищите в правилах, в разделе «Секреты»." : d.desc, textX, y + 41, textW, 2);
+            drawWrapped(g, secret ? "Скрытое достижение. Намёки ищите в правилах, в разделе «Секреты»." : d.desc, textX, y + 41, textW, 2);
             if (secret) {
                 g.setFont(MenuStyle.font(Font.BOLD, 12));
                 g.setColor(new Color(0x6B6256));
