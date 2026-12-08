@@ -4,6 +4,7 @@ import java.awt.AWTEvent;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.RadialGradientPaint;
@@ -164,6 +165,41 @@ public class ThemeEffects {
     private static final long[] smWiggleAt = new long[SM_MAX];
     private static final long[] smBorn = new long[SM_MAX];
 
+    // ---------- Ночное небо (вечерняя тема): луна, звёзды, созвездия ----------
+    // Какое созвездие рисуют «магические» звёзды в этом запуске игры: 0 лиса, 1 гусь (выбирается случайно при запуске).
+    private static final int CONSTELLATION = new Random().nextInt(2);
+    private static final String[] CONSTELLATION_NAMES = {"Созвездие Лисы", "Созвездие Гуся"};
+    // Точки созвездий в квадрате 0..1 и соединения между ними.
+    private static final double[][][] CON_POINTS = {
+        {{0.10, 0.00}, {0.28, 0.34}, {0.50, 0.28}, {0.72, 0.34}, {0.90, 0.00}, {0.98, 0.52}, {0.50, 1.00}, {0.02, 0.52},
+         {0.32, 0.58}, {0.68, 0.58}},
+        {{0.98, 0.16}, {0.86, 0.08}, {0.72, 0.24}, {0.62, 0.46}, {0.35, 0.44}, {0.04, 0.58}, {0.22, 0.74}, {0.52, 0.92},
+         {0.82, 0.74}, {0.78, 0.50}, {0.82, 0.28}}};
+    private static final int[][][] CON_EDGES = {
+        {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}, {6, 7}, {7, 0}},
+        {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}, {6, 7}, {7, 8}, {8, 9}, {9, 10}, {10, 0}}};
+    private static final double[] CON_ASPECT = {1.0, 1.35};     // ширина / высота созвездия
+    private static final int STAR_N = 24;
+    private static final int STAR_MAGIC = 4;                    // сколько звёзд рисуют созвездие
+    private static final double MOON_X = 565;                   // координаты фона
+    private static final double MOON_Y = 150;
+    private final double[] stX = new double[STAR_N];           // положение (координаты фона)
+    private final double[] stY = new double[STAR_N];
+    private final int[] stState = new int[STAR_N];            // 0 светит, 1 падает, 2 нет (скоро вернётся)
+    private final double[] stPhase = new double[STAR_N];
+    private final long[] stBack = new long[STAR_N];            // когда звезда вернётся на небо
+    private final double[] stFx = new double[STAR_N];          // падающая звезда: экранные координаты
+    private final double[] stFy = new double[STAR_N];
+    private final double[] stVx = new double[STAR_N];
+    private final double[] stVy = new double[STAR_N];
+    private final double[] stLife = new double[STAR_N];
+    private long moonSwingAt = 0;
+    private long conStart = 0;
+    private double conCx = 0;
+    private double conCy = 0;
+    private int conType = 0;
+    private boolean starsBuilt = false;
+
     // ---------- Бабочки ----------
     private static final int BUTTERFLIES = 5;
     private final double[] bx = new double[BUTTERFLIES];
@@ -263,6 +299,7 @@ public class ThemeEffects {
             updateButterflies(dt);
         } else if (theme == Settings.THEME_EVENING) {
             updateFireflies(dt);
+            updateStars(dt);
         } else {
             updateSnow(dt);
         }
@@ -322,6 +359,9 @@ public class ThemeEffects {
     // Расставляет снежинки, бабочек и светлячков по окну.
     private void initTheme() {
         initDone = true;
+        buildStars();
+        conStart = 0;
+        moonSwingAt = 0;
         for (int i = 0; i < SNOW_COUNT; i++) {
             sx[i] = rnd.nextDouble() * w;
             sy[i] = rnd.nextDouble() * h;
@@ -670,6 +710,23 @@ public class ThemeEffects {
         }
         double bgX = (x - ox) / s;
         double bgY = (y - oy) / s;
+
+        if (theme == Settings.THEME_EVENING) {
+            double[] moon = moonPos();
+            if (Math.hypot(x - moon[0], y - moon[1]) < moon[2] * 1.15) {
+                if (act) {
+                    shakeMoon(moon);
+                }
+                return true;
+            }
+            int star = starAt(x, y);
+            if (star >= 0) {
+                if (act) {
+                    touchStar(star);
+                }
+                return true;
+            }
+        }
 
         if (theme == Settings.THEME_DAY) {
             for (int i = 0; i < BUTTERFLIES; i++) {
@@ -1279,6 +1336,304 @@ public class ThemeEffects {
         g.fill(new java.awt.geom.Rectangle2D.Double(x - r3 * 0.86 + r3 * 0.5, neckY - r3 * 0.12, r3 * 0.1, r3 * 0.28));
     }
 
+    // ---------- Луна, звёзды и созвездия ----------
+
+    // Попадает ли точка фона в крону большого дерева.
+    private static boolean inCrown(double x, double y, double scale) {
+        for (double[] c : CROWNS) {
+            double ex = (x - c[0]) / (c[2] * scale);
+            double ey = (y - c[1]) / (c[3] * scale);
+            if (ex * ex + ey * ey < 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Подбирает свободное место на небе для звезды i (не на деревьях, не рядом с луной и другими звёздами).
+    private void placeStar(int i, java.util.Random r) {
+        for (int attempt = 0; attempt < 200; attempt++) {
+            double x = 25 + r.nextDouble() * 950;
+            double y = 18 + r.nextDouble() * 285;
+            if (inCrown(x, y, 1.12) || Math.hypot(x - MOON_X, y - MOON_Y) < 70) {
+                continue;
+            }
+            boolean free = true;
+            for (int k = 0; k < STAR_N; k++) {
+                if (k != i && stState[k] != 2 && Math.hypot(x - stX[k], y - stY[k]) < 55) {
+                    free = false;
+                    break;
+                }
+            }
+            if (free) {
+                stX[i] = x;
+                stY[i] = y;
+                return;
+            }
+        }
+        stX[i] = 500;
+        stY[i] = 60;
+    }
+
+    private void buildStars() {
+        java.util.Random r = new java.util.Random(5);
+        for (int i = 0; i < STAR_N; i++) {
+            stState[i] = 2;       // пока нет: расставляем по очереди, чтобы не пересекались
+            placeStar(i, r);
+            stState[i] = 0;
+            stPhase[i] = r.nextDouble() * 6.28;
+        }
+        starsBuilt = true;
+    }
+
+    // Положение и радиус луны на экране: {x, y, радиус}.
+    private double[] moonPos() {
+        double visibleTop = -oy / s;
+        double by = Math.max(MOON_Y, visibleTop + 62);
+        return new double[]{screenX(MOON_X), screenY(by), Math.max(22, 34 * s)};
+    }
+
+    // Экранное положение звезды i.
+    private double starX(int i) {
+        return screenX(stX[i]);
+    }
+
+    private double starY(int i) {
+        return screenY(stY[i]);
+    }
+
+    // Светит ли звезда i в окне.
+    private boolean starVisible(int i) {
+        double sx0 = starX(i);
+        double sy0 = starY(i);
+        return stState[i] == 0 && sx0 > 8 && sx0 < w - 8 && sy0 > 8 && sy0 < h - 8;
+    }
+
+    // Звезда под курсором или -1.
+    private int starAt(int x, int y) {
+        int best = -1;
+        double bestDist = 20 * uiScale;
+        for (int i = 0; i < STAR_N; i++) {
+            if (!starVisible(i)) {
+                continue;
+            }
+            double d = Math.hypot(x - starX(i), y - starY(i));
+            if (d < bestDist) {
+                bestDist = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    // Ширина рисунка созвездия на экране.
+    private double conWidth() {
+        return Math.max(150, Math.min(300, 0.24 * w));
+    }
+
+    // Щелчок по звезде: обычная падает, «магическая» (золотая) рисует созвездие.
+    private void touchStar(int i) {
+        double sx0 = starX(i);
+        double sy0 = starY(i);
+        if (i < STAR_MAGIC) {
+            double width = conWidth();
+            double height = width / CON_ASPECT[CONSTELLATION];
+            conCx = Math.max(width / 2 + 10, Math.min(w - width / 2 - 10, sx0));
+            conCy = Math.max(height / 2 + 16, Math.min(h * 0.62, sy0 + height * 0.35));
+            // Не налезаем на луну: если рамка созвездия задевает её, сдвигаем созвездие вбок.
+            double[] moon = moonPos();
+            double gap = moon[2] * 1.5 + 12;
+            if (Math.abs(conCx - moon[0]) < width / 2 + gap && Math.abs(conCy - moon[1]) < height / 2 + gap) {
+                double left = moon[0] - gap - width / 2;
+                double right = moon[0] + gap + width / 2;
+                if (left >= width / 2 + 10) {
+                    conCx = left;
+                } else {
+                    conCx = Math.min(w - width / 2 - 10, right);
+                }
+            }
+            conStart = System.currentTimeMillis();
+            conType = CONSTELLATION;
+            Achievements.addBit("const", CONSTELLATION);
+            for (int n = 0; n < 10; n++) {
+                spawn(P_SPARK, sx0, sy0, (rnd.nextDouble() - 0.5) * 120, (rnd.nextDouble() - 0.5) * 120, 0.9, 3 * uiScale,
+                        0xFFE08A, 0);
+            }
+        } else {
+            stState[i] = 1;
+            stFx[i] = sx0;
+            stFy[i] = sy0;
+            double dir = rnd.nextBoolean() ? 1 : -1;
+            stVx[i] = dir * (300 + rnd.nextDouble() * 160) * uiScale;
+            stVy[i] = (230 + rnd.nextDouble() * 120) * uiScale;
+            stLife[i] = 1.5;
+            Achievements.add("stars", 1);
+        }
+    }
+
+    // Качаем луну: она раскачивается как маятник и осыпает звёздной пылью.
+    private void shakeMoon(double[] moon) {
+        moonSwingAt = System.currentTimeMillis();
+        Achievements.add("moon", 1);
+        for (int n = 0; n < 14; n++) {
+            double angle = rnd.nextDouble() * 6.283;
+            spawn(P_SPARK, moon[0] + Math.cos(angle) * moon[2], moon[1] + Math.sin(angle) * moon[2],
+                    Math.cos(angle) * 50, Math.sin(angle) * 50 + 20, 1.0 + rnd.nextDouble() * 0.6, 3 * uiScale, 0xFFF1B8, 60);
+        }
+    }
+
+    // Двигает падающие звёзды и возвращает упавшие на небо.
+    private void updateStars(double dt) {
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < STAR_N; i++) {
+            if (stState[i] == 1) {
+                stFx[i] += stVx[i] * dt;
+                stFy[i] += stVy[i] * dt;
+                stLife[i] -= dt;
+                for (int n = 0; n < 2; n++) {
+                    spawn(P_SPARK, stFx[i] - stVx[i] * 0.01 * n, stFy[i] - stVy[i] * 0.01 * n,
+                            (rnd.nextDouble() - 0.5) * 20, (rnd.nextDouble() - 0.5) * 20, 0.6, 2.8 * uiScale, 0xCFE6FF, 0);
+                }
+                if (stLife[i] <= 0) {
+                    stState[i] = 2;
+                    stBack[i] = now + 14000 + (long) (rnd.nextDouble() * 8000);
+                }
+            } else if (stState[i] == 2 && now >= stBack[i]) {
+                placeStar(i, rnd);
+                stState[i] = 0;
+            }
+        }
+    }
+
+    // Четырёхконечная звезда с мягким свечением.
+    private static void drawTwinkle(Graphics2D g, double x, double y, double r, int rgb, double a) {
+        int cr = (rgb >> 16) & 255;
+        int cg = (rgb >> 8) & 255;
+        int cb = rgb & 255;
+        float glow = (float) (r * 3.4);
+        g.setPaint(new RadialGradientPaint((float) x, (float) y, glow, new float[]{0f, 1f},
+                new Color[]{new Color(cr, cg, cb, (int) (130 * a)), new Color(cr, cg, cb, 0)}));
+        g.fill(new Ellipse2D.Double(x - glow, y - glow, glow * 2, glow * 2));
+        java.awt.geom.Path2D.Double star = new java.awt.geom.Path2D.Double();
+        for (int k = 0; k < 8; k++) {
+            double ang = -Math.PI / 2 + k * Math.PI / 4;
+            double rr = (k % 2 == 0 ? 1.0 : 0.28) * r;
+            double px0 = x + Math.cos(ang) * rr;
+            double py0 = y + Math.sin(ang) * rr;
+            if (k == 0) {
+                star.moveTo(px0, py0);
+            } else {
+                star.lineTo(px0, py0);
+            }
+        }
+        star.closePath();
+        g.setColor(new Color(255, 255, 255, (int) (255 * Math.min(1, a))));
+        g.fill(star);
+    }
+
+    // Рисует луну, звёзды и созвездие. Вызывается после затемнения, поэтому они светят.
+    private void drawNightSky(Graphics2D g0) {
+        Graphics2D g = (Graphics2D) g0.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        long now = System.currentTimeMillis();
+
+        // Звёзды: обычные бело-голубые, «магические» золотые и крупнее.
+        for (int i = 0; i < STAR_N; i++) {
+            if (stState[i] == 1) {
+                drawTwinkle(g, stFx[i], stFy[i], 7 * uiScale, 0xCFE6FF, Math.min(1, stLife[i] * 2));
+            } else if (starVisible(i)) {
+                double tw = 0.72 + 0.28 * Math.sin(time * 2.1 + stPhase[i]);
+                if (i < STAR_MAGIC) {
+                    drawTwinkle(g, starX(i), starY(i), (5.2 + 1.6 * tw) * uiScale, 0xFFE08A, 0.85 + 0.15 * tw);
+                } else {
+                    drawTwinkle(g, starX(i), starY(i), (3.6 + 1.6 * tw) * uiScale, 0xDCEBFF, 0.7 + 0.3 * tw);
+                }
+            }
+        }
+
+        // Луна: качается как маятник вокруг точки над ней.
+        double[] moon = moonPos();
+        double mx0 = moon[0];
+        double my0 = moon[1];
+        double r = moon[2];
+        double swingT = (now - moonSwingAt) / 1000.0;
+        double angle = moonSwingAt == 0 ? 0 : 0.42 * Math.exp(-swingT / 1.5) * Math.sin(swingT * 6.4);
+        double pivotY = my0 - r * 3.4;
+        Graphics2D gm = (Graphics2D) g.create();
+        if (moonSwingAt != 0 && swingT < 4) {
+            double a = Math.max(0, 1 - swingT / 3.5) * 0.5;
+            gm.rotate(angle, mx0, pivotY);
+            gm.setColor(new Color(255, 241, 184, (int) (110 * a * 2)));
+            gm.setStroke(new BasicStroke(1.2f));
+            gm.draw(new Line2D.Double(mx0, pivotY, mx0, my0 - r));
+        } else {
+            gm.rotate(angle, mx0, pivotY);
+        }
+        float halo = (float) (r * 2.8);
+        double pulse = 0.9 + 0.1 * Math.sin(time * 1.3);
+        gm.setPaint(new RadialGradientPaint((float) mx0, (float) my0, halo, new float[]{0f, 0.35f, 1f},
+                new Color[]{new Color(255, 244, 200, (int) (120 * pulse)), new Color(255, 236, 170, (int) (46 * pulse)),
+                        new Color(255, 236, 170, 0)}));
+        gm.fill(new Ellipse2D.Double(mx0 - halo, my0 - halo, halo * 2, halo * 2));
+        gm.setPaint(new RadialGradientPaint((float) (mx0 - r * 0.3), (float) (my0 - r * 0.3), (float) (r * 1.5),
+                new float[]{0f, 0.6f, 1f},
+                new Color[]{new Color(255, 250, 226), new Color(240, 228, 186), new Color(206, 192, 148)}));
+        gm.fill(new Ellipse2D.Double(mx0 - r, my0 - r, r * 2, r * 2));
+        gm.setColor(new Color(150, 136, 100, 70));
+        double[][] craters = {{0.28, -0.22, 0.24}, {-0.30, 0.18, 0.2}, {0.1, 0.42, 0.15}, {-0.1, -0.5, 0.12}, {0.52, 0.2, 0.1}};
+        for (double[] c : craters) {
+            gm.fill(new Ellipse2D.Double(mx0 + c[0] * r - c[2] * r, my0 + c[1] * r - c[2] * r, c[2] * r * 2, c[2] * r * 2));
+        }
+        gm.dispose();
+
+        // Созвездие: точки загораются по очереди, потом линии, потом всё гаснет.
+        if (conStart != 0) {
+            double t = (now - conStart) / 1000.0;
+            if (t > 5.6) {
+                conStart = 0;
+            } else {
+                double fade = t > 4.8 ? Math.max(0, (5.6 - t) / 0.8) : 1;
+                double width = conWidth();
+                double height = width / CON_ASPECT[conType];
+                double[][] pts = CON_POINTS[conType];
+                int[][] edges = CON_EDGES[conType];
+                double[] px0 = new double[pts.length];
+                double[] py0 = new double[pts.length];
+                for (int k = 0; k < pts.length; k++) {
+                    px0[k] = conCx - width / 2 + pts[k][0] * width;
+                    py0[k] = conCy - height / 2 + pts[k][1] * height;
+                }
+                g.setStroke(new BasicStroke((float) Math.max(1.2, 1.6 * uiScale), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                for (int[] e : edges) {
+                    double start = 0.25 + Math.max(e[0], e[1]) * 0.14;
+                    double p = Math.max(0, Math.min(1, (t - start) / 0.4));
+                    if (p <= 0) {
+                        continue;
+                    }
+                    double ex = px0[e[0]] + (px0[e[1]] - px0[e[0]]) * p;
+                    double ey = py0[e[0]] + (py0[e[1]] - py0[e[0]]) * p;
+                    g.setColor(new Color(255, 232, 150, (int) (170 * fade)));
+                    g.draw(new Line2D.Double(px0[e[0]], py0[e[0]], ex, ey));
+                }
+                for (int k = 0; k < pts.length; k++) {
+                    double p = Math.max(0, Math.min(1, (t - k * 0.14) / 0.3));
+                    if (p > 0) {
+                        double tw = 0.8 + 0.2 * Math.sin(time * 4 + k);
+                        drawTwinkle(g, px0[k], py0[k], (4 + 3 * easeOutBack(p)) * tw * uiScale, 0xFFEFB0, fade);
+                    }
+                }
+                g.setFont(MenuStyle.font(Font.ITALIC | Font.BOLD, 16));
+                String label = CONSTELLATION_NAMES[conType];
+                int labelW = g.getFontMetrics().stringWidth(label);
+                double labelA = Math.max(0, Math.min(1, (t - 1.2) / 0.6)) * fade;
+                g.setColor(new Color(255, 236, 170, (int) (230 * labelA)));
+                g.drawString(label, (int) (conCx - labelW / 2.0), (int) (conCy + height / 2 + 28));
+            }
+        }
+        g.dispose();
+    }
+
     // ---------- Рисование: нижний слой ----------
 
     // Рисуется сразу после фона (под полем): грибы, цветы, яблоки, падающие яблоки, тьма с фонариком.
@@ -1334,6 +1689,7 @@ public class ThemeEffects {
 
         if (theme == Settings.THEME_EVENING) {
             drawFlashlight(g);
+            drawNightSky(g);          // луна и звёзды светят поверх темноты
         }
         g.dispose();
     }
