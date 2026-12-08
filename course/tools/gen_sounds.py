@@ -201,17 +201,114 @@ def splash():
     return mix(body * 0.8, plop, *drops)
 
 
+
+# ---------------------------------------------------------------- фоновые петли (бесшовные)
+
+def add_wrap(out, sound, start_s):
+    """Добавляет звук в петлю; хвост, вышедший за конец, переносится в начало."""
+    n = len(out)
+    start = int(SR * start_s) % n
+    idx = (start + np.arange(len(sound))) % n
+    np.add.at(out, idx, sound)
+
+
+def periodic_mod(dur, cycles, depth, phase=0.0):
+    """Медленная модуляция громкости, целое число периодов на петлю (чтобы шов не слышался)."""
+    t = t_axis(dur)
+    return 1 - depth + depth * (0.5 + 0.5 * np.sin(2 * np.pi * cycles * t / dur + phase))
+
+
+def chirp(f0, f1, dur, vib=0.0):
+    t = t_axis(dur)
+    freq = f0 + (f1 - f0) * (t / dur)
+    freq = freq * (1 + vib * np.sin(2 * np.pi * 38 * t))
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    e = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.5
+    return np.sin(phase) * e
+
+
+def amb_day():
+    dur = 12.0
+    out = np.zeros(int(SR * dur))
+    out += bandpass(noise(dur), 200, 1000) * periodic_mod(dur, 3, 0.7) * 0.05      # лёгкий ветерок
+    rng = np.random.default_rng(21)
+    for k in range(9):
+        t0 = k * dur / 9 + rng.random() * 0.6
+        species = k % 3
+        notes = int(rng.integers(3, 7))
+        pos = t0
+        base = [3300, 4300, 2700][species]
+        for n in range(notes):
+            f0 = base * (0.85 + 0.4 * rng.random())
+            f1 = f0 * (1.15 + 0.4 * rng.random()) if species != 2 else f0 * 0.8
+            d = 0.06 + 0.08 * rng.random() if species != 2 else 0.14
+            add_wrap(out, chirp(f0, f1, d, vib=0.02 * species) * (0.5 + 0.5 * rng.random()), pos)
+            pos += d + 0.05 + 0.06 * rng.random()
+    return out
+
+
+def amb_evening():
+    dur = 12.0
+    out = np.zeros(int(SR * dur))
+    out += bandpass(noise(dur), 150, 700) * periodic_mod(dur, 2, 0.8, 1.0) * 0.04
+    t = t_axis(dur)
+    for freq, group, pulses, level in [(4600, 0.4, 3, 0.22), (4200, 0.3, 4, 0.16), (5000, 0.5, 2, 0.1)]:
+        n_groups = int(round(dur / group))
+        for g in range(n_groups):
+            for p in range(pulses):
+                start = g * group + p * 0.035
+                pt = t_axis(0.03)
+                pulse = np.sin(2 * np.pi * freq * pt) * np.sin(np.pi * np.clip(pt / 0.03, 0, 1)) ** 1.2
+                add_wrap(out, pulse * level, start)
+    # сова: два низких «ху-ху»
+    for start in (3.1, 3.75):
+        d = 0.38
+        ot = t_axis(d)
+        hoo = np.sin(2 * np.pi * np.cumsum(430 - 60 * ot / d) / SR) * np.sin(np.pi * np.clip(ot / d, 0, 1)) ** 2
+        add_wrap(out, hoo * 0.18, start)
+    return out
+
+
+def amb_winter():
+    dur = 8.0
+    t = t_axis(dur)
+    gust = periodic_mod(dur, 2, 0.85) * periodic_mod(dur, 3, 0.4, 2.0)
+    wind = bandpass(noise(dur), 60, 450) * gust * 0.7
+    whistle = bandpass(noise(dur), 700, 1300) * periodic_mod(dur, 3, 0.9, 0.7) ** 2 * 0.18
+    snow = bandpass(noise(dur), 2500, 6000) * 0.02
+    return wind + whistle + snow
+
+
+def amb_rain():
+    dur = 8.0
+    t = t_axis(dur)
+    hiss = bandpass(noise(dur), 1800, 9500) * 0.35
+    body = bandpass(noise(dur), 250, 1400) * 0.4
+    out = (hiss + body) * periodic_mod(dur, 2, 0.12)
+    rng = np.random.default_rng(5)
+    for _ in range(220):
+        d = 0.012
+        pt = t_axis(d)
+        tick = bandpass(noise(d), 1500, 6000) * np.exp(-pt / 0.003) * (0.2 + 0.5 * rng.random())
+        add_wrap(out, tick, rng.random() * dur)
+    return out
+
+
+AMBIENT = {'amb_day': amb_day, 'amb_evening': amb_evening, 'amb_winter': amb_winter, 'amb_rain': amb_rain}
+
 SOUNDS = {
     'apple_pick': apple_pick, 'apple_thud': apple_thud, 'flower': flower, 'spore': spore, 'leaves': leaves,
     'flutter': flutter, 'chime': chime, 'moon': moon, 'star_fall': star_fall, 'magic': magic, 'snow': snow,
     'snowman_done': snowman_done, 'thunder': thunder, 'splash': splash, 'hello': hello, 'achievement': achievement,
 }
+SOUNDS.update(AMBIENT)
 for i, base in enumerate([260, 300, 340, 390, 440], start=1):
     SOUNDS['pop%d' % i] = (lambda b=base: pop(b))
 
 
 def save(path, x):
-    x = fade_edges(x)
+    if not os.path.basename(path).startswith('amb_'):
+        x = fade_edges(x)      # у петель края не трогаем, иначе на стыке слышен провал
     peak = np.max(np.abs(x)) or 1.0
     x = x / peak * 0.7
     data = (x * 32767).astype('<i2')

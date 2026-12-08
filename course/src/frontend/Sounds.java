@@ -61,6 +61,10 @@ public final class Sounds {
         }
     }
 
+    static byte[] bytes(String name) {
+        return load(name);
+    }
+
     private static byte[] load(String name) {
         synchronized (cache) {
             if (cache.containsKey(name)) {

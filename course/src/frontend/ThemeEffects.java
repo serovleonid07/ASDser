@@ -245,6 +245,30 @@ public class ThemeEffects {
         timer.start();
     }
 
+    // Фоновые звуки: какая петля нужна в этой теме. «Смена суток» плавно переходит от птиц к сверчкам.
+    private void updateAmbientSound() {
+        switch (baseTheme) {
+            case Settings.THEME_DAY:
+                Ambient.want(new String[]{"amb_day"}, new double[]{1});
+                break;
+            case Settings.THEME_EVENING:
+                Ambient.want(new String[]{"amb_evening"}, new double[]{1});
+                break;
+            case Settings.THEME_WINTER:
+                Ambient.want(new String[]{"amb_winter"}, new double[]{1});
+                break;
+            case Settings.THEME_RAIN:
+                Ambient.want(new String[]{"amb_rain"}, new double[]{1});
+                break;
+            case Settings.THEME_CYCLE:
+                double day = Math.max(0, Math.min(1, 1 - (DayCycle.night() - 0.3) / 0.4));
+                Ambient.want(new String[]{"amb_day", "amb_evening"}, new double[]{day, 1 - day});
+                break;
+            default:
+                break;
+        }
+    }
+
     // ---------- Время ----------
 
     // Вызывается таймером: двигает всё и просит панель перерисоваться.
@@ -308,6 +332,7 @@ public class ThemeEffects {
         } else {
             updateSnow(dt);
         }
+        updateAmbientSound();
         updateAmbient(dt);
         updateApples(dt);
         updateFlowers();
