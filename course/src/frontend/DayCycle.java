@@ -21,6 +21,14 @@ public final class DayCycle {
         return START_ANGLE + 2 * Math.PI * t;
     }
 
+    private static final int PHASE_OFFSET = new java.util.Random().nextInt(8);
+
+    // Фаза луны в «Смене суток»: полный цикл из 8 фаз, по одной на каждые сутки (меняется в полдень,
+    // так что всю ночь луна одной фазы). 0 новолуние, 1-3 растущая, 4 полнолуние, 5-7 старая.
+    static int moonPhase() {
+        return Math.floorMod((int) Math.floor(angle() / (2 * Math.PI)) + PHASE_OFFSET, 8);
+    }
+
     // Высота солнца над горизонтом: 1 в полдень, 0 на горизонте, -1 в полночь.
     static double sunElevation() {
         return Math.cos(angle());
@@ -31,13 +39,13 @@ public final class DayCycle {
         return (1 - Math.cos(angle())) / 2;
     }
 
-    // Горизонтальное положение солнца в координатах фона (0..1000).
+    // Горизонтальное положение солнца в координатах фона (0..1778).
     static double sunX() {
-        return 500 + 340 * Math.sin(angle());
+        return ThemeEffects.BG_W / 2.0 + 560 * Math.sin(angle());
     }
 
     // Луна ходит по той же дуге, но с противоположной стороны.
     static double moonX() {
-        return 500 - 340 * Math.sin(angle());
+        return ThemeEffects.BG_W / 2.0 - 560 * Math.sin(angle());
     }
 }

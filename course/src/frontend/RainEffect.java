@@ -16,10 +16,11 @@ final class RainEffect {
     private static final int DROPS = 300;
     private static final int RIPPLES = 120;
     private static final int SPLASH = 200;
-    private static final double[][] CROWNS = {{155, 305, 160, 135}, {850, 295, 140, 115}};
+    private static final double[][] CROWNS = {{155, 305, 160, 135}, {850 + ThemeEffects.RIGHT, 295, 140, 115}};
     // Лужи: x, y, полуширина, полувысота (координаты фона).
-    private static final double[][] PUDDLES = {{250, 780, 70, 16}, {330, 905, 85, 18}, {760, 770, 75, 17},
-            {640, 920, 80, 18}, {930, 760, 45, 11}, {60, 930, 50, 12}};
+    private static final double[][] PUDDLES = {{250, 780, 70, 16}, {330, 905, 85, 18}, {760 + ThemeEffects.RIGHT, 770, 75, 17},
+            {1450, 925, 80, 18}, {930 + ThemeEffects.RIGHT, 760, 45, 11}, {60, 930, 50, 12}, {120, 700, 40, 10},
+            {1350, 780, 55, 13}};
     private static final double HORIZON = 425;      // граница неба (за ней забор и деревья)
     private static final double CLOUD_BOTTOM = 330; // по этой высоте щёлкаем по тучам
 
@@ -353,8 +354,8 @@ final class RainEffect {
         long now = System.currentTimeMillis();
         double flash = flashLevel(now);
         int base = (int) (92 + 90 * flash);
-        for (int i = 0; i < 9; i++) {
-            double bxp = ((i * 137 + time * (4 + (i % 3) * 2)) % 1300) - 150;
+        for (int i = 0; i < 14; i++) {
+            double bxp = ((i * 211 + time * (4 + (i % 3) * 2)) % (ThemeEffects.BG_W + 300)) - 150;
             double byp = 150 + (i % 4) * 36;
             double rxp = (130 + (i * 41) % 80) * s;
             double ryp = (42 + (i * 17) % 22) * s;

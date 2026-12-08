@@ -264,6 +264,12 @@ public class Achievements {
         }
     }
 
+    // Текущее значение счётчика (0, если его ещё нет).
+    public static int get(String key) {
+        load();
+        return counters.getOrDefault(key, 0);
+    }
+
     // Просто записывает значение (например, текущую серию побед).
     public static void set(String key, int value) {
         load();

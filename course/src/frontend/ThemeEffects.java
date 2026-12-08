@@ -35,25 +35,68 @@ import javax.swing.Timer;
 // Использование: создать new ThemeEffects(панель, фон), вызывать paintBack/paintFront из рисования панели,
 // а щелчки мыши по свободным местам передавать в click(x, y). hit(x, y) говорит, нужна ли «рука».
 public class ThemeEffects {
-    // ---------- Что есть на картинке (координаты фона, 0..1000) ----------
+    // ---------- Что есть на картинке (координаты фона: по высоте 0..1000, по ширине 0..1778) ----------
+    // Фон широкий (16:9). Деревья, кусты и грибы стоят по краям: слева как были, справа сдвинуты на RIGHT.
+    static final int BG_W = 1778;
+    static final int RIGHT = 778;
     // Крупные деревья: {центр x, центр y, радиус x, радиус y} эллипса кроны.
-    private static final double[][] CROWNS = {{155, 305, 160, 135}, {850, 295, 140, 115}};
-    // Яблоки на кронах (рисуются отдельным слоем поверх фона): левое и правое дерево.
-    private static final int[] APPLE_X = {95, 145, 205, 225, 160, 105, 190, 130, 60, 790, 845, 905, 930, 860, 805, 890, 840};
-    private static final int[] APPLE_Y = {262, 225, 255, 320, 318, 345, 385, 395, 330, 262, 225, 255, 315, 320, 345, 375, 350};
+    private static final double[][] CROWNS = {{155, 305, 160, 135}, {850 + RIGHT, 295, 140, 115}};
+    // Места, где на кроне может появиться яблоко (рисуются отдельным слоем поверх фона). Мест больше, чем яблок:
+    // на каждом дереве одновременно растёт не больше APPLE_MAX, а где именно, решает случай.
+    private static final int APPLE_SLOTS_PER_TREE = 22;
+    private static final int APPLE_MAX = 10;                  // сколько яблок может висеть на одном дереве
+    private static final int[] APPLE_X = new int[APPLE_SLOTS_PER_TREE * 2];
+    private static final int[] APPLE_Y = new int[APPLE_SLOTS_PER_TREE * 2];
+    private static final int[] APPLE_TREE = new int[APPLE_SLOTS_PER_TREE * 2];
+
+    static {
+        Random r = new Random(3);
+        double[][] area = {{155, 305, 98, 90}, {850 + RIGHT, 295, 86, 82}};      // где на кроне помещаются яблоки
+        for (int t = 0; t < 2; t++) {
+            int n = 0;
+            int guard = 0;
+            while (n < APPLE_SLOTS_PER_TREE && guard++ < 4000) {
+                double a = r.nextDouble() * 6.283;
+                double d = Math.sqrt(r.nextDouble());
+                int x = (int) Math.round(area[t][0] + Math.cos(a) * d * area[t][2]);
+                int y = (int) Math.round(area[t][1] + Math.sin(a) * d * area[t][3]);
+                boolean ok = true;
+                for (int j = 0; j < n; j++) {
+                    int k = t * APPLE_SLOTS_PER_TREE + j;
+                    if (Math.hypot(x - APPLE_X[k], y - APPLE_Y[k]) < 30) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    int k = t * APPLE_SLOTS_PER_TREE + n;
+                    APPLE_X[k] = x;
+                    APPLE_Y[k] = y;
+                    APPLE_TREE[k] = t;
+                    n++;
+                }
+            }
+            for (; n < APPLE_SLOTS_PER_TREE; n++) {      // на случай нехватки места: повторяем последнее
+                int k = t * APPLE_SLOTS_PER_TREE + n;
+                APPLE_X[k] = APPLE_X[k - 1];
+                APPLE_Y[k] = APPLE_Y[k - 1];
+                APPLE_TREE[k] = t;
+            }
+        }
+    }
     private static final double APPLE_R = 9.5;
     // Кусты на лугу: {центр x, центр y, радиус x, радиус y}. Цветы там не растут.
-    private static final double[][] BUSHES = {{55, 640, 70, 52}, {118, 835, 98, 68}, {972, 640, 70, 50}, {876, 848, 90, 62}};
+    private static final double[][] BUSHES = {{55, 640, 70, 52}, {118, 835, 98, 68}, {972 + RIGHT, 640, 70, 50}, {876 + RIGHT, 848, 90, 62}};
     // Грибы (отдельный слой): {левый, верхний, правый, нижний}.
-    private static final int[][] MUSHROOMS = {{150, 700, 195, 740}, {795, 715, 840, 755}};
+    private static final int[][] MUSHROOMS = {{150, 700, 195, 740}, {795 + RIGHT, 715, 840 + RIGHT, 755}};
     // Луг, где растут цветы (по вертикали).
     private static final int MEADOW_TOP = 585;
     private static final int MEADOW_BOTTOM = 930;
-    private static final int FLOWER_COUNT = 46;
+    private static final int FLOWER_COUNT = 150;          // мест, где может вырасти цветок
+    private static final int FLOWER_MAX = 42;             // сколько цветов растёт одновременно
     private static final int[] FLOWER_COLORS = {0xE8403C, 0xF4D03F, 0xFFFFFF, 0xF08CC8, 0x6AA8F0, 0xB070E0};
 
-    private static final int APPLE_REGROW_MS = 22000;     // через сколько вырастет новое яблоко
-    private static final int FLOWER_REGROW_MS = 35000;    // через сколько вырастет новый цветок
+    private static final int SLOT_REST_MS = 9000;         // сколько место после сорванного яблока/цветка не занимается снова
     private static final int APPLE_REST_MS = 14000;       // сколько яблоко лежит на траве
 
     private static final int[] BUTTERFLY_COLORS = {0xF28C28, 0x4FA3E0, 0xE86AA6, 0xF2D13B};
@@ -75,7 +118,7 @@ public class ThemeEffects {
     private int h = 0;
     private int ox = 0;
     private int oy = 0;
-    private double s = 1;            // во сколько раз фон растянут относительно 1000x1000
+    private double s = 1;            // пикселей окна на одну единицу координат фона (1000 единиц = высота картинки)
     private double uiScale = 1;      // масштаб мелких деталей (бабочки, снежинки)
     private int lastW = 0;
     private int lastH = 0;
@@ -107,7 +150,9 @@ public class ThemeEffects {
 
     // ---------- Яблоки ----------
     private final boolean[] appleGone = new boolean[APPLE_X.length];
-    private final long[] appleRegrow = new long[APPLE_X.length];
+    private final long[] appleRegrow = new long[APPLE_X.length];     // до какого времени место отдыхает
+    private final long[] appleBorn = new long[APPLE_X.length];       // когда яблоко выросло (для плавного роста)
+    private final long[] nextAppleAt = new long[2];                  // когда на дереве вырастет следующее яблоко
 
     private static final int FALL_MAX = 16;
     private final int[] fallState = new int[FALL_MAX];     // 0 нет, 1 падает, 2 лежит
@@ -130,6 +175,7 @@ public class ThemeEffects {
     private final long[] flRegrow = new long[FLOWER_COUNT];
     private final long[] flBorn = new long[FLOWER_COUNT];
     private boolean flowersBuilt = false;
+    private long nextFlowerAt = 0;
 
     // ---------- Частицы ----------
     private static final int PART_MAX = 500;
@@ -169,7 +215,20 @@ public class ThemeEffects {
 
     // ---------- Ночное небо (вечерняя тема): луна, звёзды, созвездия ----------
     // Какое созвездие рисуют «магические» звёзды в этом запуске игры: 0 лиса, 1 гусь (выбирается случайно при запуске).
-    private static final int CONSTELLATION = new Random().nextInt(2);
+    // Какое созвездие рисуют золотые звёзды в этом запуске. Выбор случайный, но не повторяет прошлый запуск
+    // слишком часто (иначе одно и то же созвездие может выпадать подряд много раз).
+    private static final int CONSTELLATION = pickConstellation();
+
+    private static int pickConstellation() {
+        int last = Achievements.get("lastcon") - 1;           // 0 или 1; -1, если запусков ещё не было
+        java.security.SecureRandom sr = new java.security.SecureRandom();
+        int pick = sr.nextInt(2);
+        if (last >= 0 && sr.nextInt(100) < 65) {
+            pick = 1 - last;                                   // чаще показываем другое, чем в прошлый раз
+        }
+        Achievements.set("lastcon", pick + 1);
+        return pick;
+    }
     private static final String[] CONSTELLATION_NAMES = {"Созвездие Лисы", "Созвездие Гуся"};
     // Точки созвездий в квадрате 0..1 и соединения между ними.
     private static final double[][][] CON_POINTS = {
@@ -181,10 +240,10 @@ public class ThemeEffects {
         {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}, {6, 7}, {7, 0}},
         {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}, {6, 7}, {7, 8}, {8, 9}, {9, 10}, {10, 0}}};
     private static final double[] CON_ASPECT = {1.0, 1.35};     // ширина / высота созвездия
-    private static final int STAR_N = 24;
-    private static final int STAR_MAGIC = 4;                    // сколько звёзд рисуют созвездие
-    private static final double MOON_X = 565;                   // координаты фона
-    private static final double MOON_Y = 150;
+    private static final int STAR_N = 70;
+    private static final int STAR_MAGIC = 6;                    // сколько звёзд рисуют созвездие
+    private static final double MOON_X = 1392;                  // координаты фона: правее поля и меню, левее правого дерева
+    private static final double MOON_Y = 120;
     private final double[] stX = new double[STAR_N];           // положение (координаты фона)
     private final double[] stY = new double[STAR_N];
     private final int[] stState = new int[STAR_N];            // 0 светит, 1 падает, 2 нет (скоро вернётся)
@@ -343,10 +402,12 @@ public class ThemeEffects {
     private void setViewport() {
         w = host.getWidth();
         h = host.getHeight();
-        int size = Math.max(w, h);
-        ox = (w - size) / 2;
-        oy = (h - size) / 2;
-        s = size / 1000.0;
+        // Картинка растянута так, чтобы закрыть окно целиком (как в BackgroundImage.get).
+        double aspect = orig != null && orig.getHeight() > 0 ? (double) orig.getWidth() / orig.getHeight() : 1.0;
+        double imgH = Math.max(h, w / aspect);
+        ox = (int) Math.round((w - imgH * aspect) / 2);
+        oy = (int) Math.round((h - imgH) / 2);
+        s = imgH / 1000.0;
         uiScale = Math.max(0.7, Math.min(1.5, s));
     }
 
@@ -392,20 +453,15 @@ public class ThemeEffects {
         }
         pw = orig.getWidth();
         ph = orig.getHeight();
-        k = pw / 1000.0;
-        for (int i = 0; i < APPLE_X.length; i++) {
-            appleGone[i] = false;
-        }
+        k = ph / 1000.0;
+        initApples();
         for (int i = 0; i < FALL_MAX; i++) {
             fallState[i] = 0;
         }
         if (!flowersBuilt) {
             buildFlowers();
         }
-        for (int i = 0; i < FLOWER_COUNT; i++) {
-            flGone[i] = false;
-            flBorn[i] = 0;
-        }
+        initFlowers();
         for (int i = 0; i < PART_MAX; i++) {
             plife[i] = 0;
         }
@@ -519,7 +575,7 @@ public class ThemeEffects {
         Achievements.add("apples", 1);
         Sounds.play("apple_pick");
         appleGone[i] = true;
-        appleRegrow[i] = System.currentTimeMillis() + APPLE_REGROW_MS;
+        appleRegrow[i] = System.currentTimeMillis() + SLOT_REST_MS;
         dropApple(APPLE_X[i], APPLE_Y[i]);
         for (int n = 0; n < 3; n++) {
             spawn(P_LEAF, screenX(APPLE_X[i]), screenY(APPLE_Y[i]), (rnd.nextDouble() - 0.5) * 60,
@@ -528,12 +584,82 @@ public class ThemeEffects {
         }
     }
 
+    // Случайное свободное место из диапазона [from, to) или -1. Место свободно, если там ничего нет и оно отдохнуло.
+    private int pickFreeSlot(int from, int to, boolean[] gone, long[] restUntil, long now) {
+        int count = 0;
+        int chosen = -1;
+        for (int i = from; i < to; i++) {
+            if (gone[i] && now >= restUntil[i]) {
+                count++;
+                if (rnd.nextInt(count) == 0) {      // равновероятный выбор среди свободных
+                    chosen = i;
+                }
+            }
+        }
+        return chosen;
+    }
+
+    // Начальные яблоки: на каждом дереве несколько штук в случайных местах.
+    private void initApples() {
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < APPLE_X.length; i++) {
+            appleGone[i] = true;
+            appleRegrow[i] = 0;
+            appleBorn[i] = 0;
+        }
+        for (int t = 0; t < 2; t++) {
+            int want = APPLE_MAX - 3 + rnd.nextInt(3);
+            for (int n = 0; n < want; n++) {
+                int i = pickFreeSlot(t * APPLE_SLOTS_PER_TREE, (t + 1) * APPLE_SLOTS_PER_TREE, appleGone, appleRegrow, now);
+                if (i >= 0) {
+                    appleGone[i] = false;
+                }
+            }
+            nextAppleAt[t] = now + 1500 + (long) (rnd.nextDouble() * 6000);
+        }
+    }
+
+    // Начальные цветы: примерно две трети от лимита в случайных местах.
+    private void initFlowers() {
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < FLOWER_COUNT; i++) {
+            flGone[i] = true;
+            flBorn[i] = 0;
+            if (flRegrow[i] != Long.MAX_VALUE) {
+                flRegrow[i] = 0;
+            }
+        }
+        for (int n = 0; n < FLOWER_MAX * 2 / 3; n++) {
+            int i = pickFreeSlot(0, FLOWER_COUNT, flGone, flRegrow, now);
+            if (i >= 0) {
+                flGone[i] = false;
+            }
+        }
+        nextFlowerAt = now + 1500;
+    }
+
     // Двигает падающие яблоки и возвращает яблоки на дерево.
     private void updateApples(double dt) {
         long now = System.currentTimeMillis();
-        for (int i = 0; i < APPLE_X.length; i++) {
-            if (appleGone[i] && now >= appleRegrow[i]) {
+        // Новые яблоки появляются в случайных свободных местах и в случайное время, но не больше APPLE_MAX на дерево.
+        for (int t = 0; t < 2; t++) {
+            if (now < nextAppleAt[t]) {
+                continue;
+            }
+            nextAppleAt[t] = now + 2500 + (long) (rnd.nextDouble() * 9000);
+            int present = 0;
+            for (int i = t * APPLE_SLOTS_PER_TREE; i < (t + 1) * APPLE_SLOTS_PER_TREE; i++) {
+                if (!appleGone[i]) {
+                    present++;
+                }
+            }
+            if (present >= APPLE_MAX) {
+                continue;
+            }
+            int i = pickFreeSlot(t * APPLE_SLOTS_PER_TREE, (t + 1) * APPLE_SLOTS_PER_TREE, appleGone, appleRegrow, now);
+            if (i >= 0) {
                 appleGone[i] = false;
+                appleBorn[i] = now;
                 for (int n = 0; n < 4; n++) {
                     spawn(P_SPARK, screenX(APPLE_X[i]), screenY(APPLE_Y[i]), (rnd.nextDouble() - 0.5) * 60,
                             (rnd.nextDouble() - 0.5) * 60, 0.7, 3 * uiScale, 0xFFE07A, 0);
@@ -578,9 +704,9 @@ public class ThemeEffects {
         int n = 0;
         int guard = 0;
         while (n < FLOWER_COUNT && guard++ < 5000) {
-            double x = 25 + r.nextDouble() * 950;
+            double x = 25 + r.nextDouble() * (BG_W - 50);
             double y = MEADOW_TOP + r.nextDouble() * (MEADOW_BOTTOM - MEADOW_TOP);
-            boolean ok = true;
+            boolean ok = !(x > 520 && x < 1260 && r.nextDouble() < 0.7);     // середину обычно закрывает поле, там мест меньше
             for (double[] b : BUSHES) {
                 double ex = (x - b[0]) / (b[2] * 1.15);
                 double ey = (y - b[1]) / (b[3] * 1.2);
@@ -594,7 +720,7 @@ public class ThemeEffects {
                 }
             }
             for (int i = 0; i < n && ok; i++) {
-                if (Math.hypot(x - list[i][0], y - list[i][1]) < 34) {
+                if (Math.hypot(x - list[i][0], y - list[i][1]) < 30) {
                     ok = false;
                 }
             }
@@ -630,7 +756,7 @@ public class ThemeEffects {
         Achievements.add("flowers", 1);
         Sounds.play("flower");
         flGone[i] = true;
-        flRegrow[i] = System.currentTimeMillis() + FLOWER_REGROW_MS;
+        flRegrow[i] = System.currentTimeMillis() + SLOT_REST_MS;
         double sx0 = screenX(flX[i]);
         double sy0 = screenY(flowerHeadY(i));
         for (int n = 0; n < 8; n++) {
@@ -642,14 +768,26 @@ public class ThemeEffects {
     // Возвращает выросшие цветы.
     private void updateFlowers() {
         long now = System.currentTimeMillis();
+        if (now < nextFlowerAt) {
+            return;
+        }
+        nextFlowerAt = now + 800 + (long) (rnd.nextDouble() * 4500);
+        int present = 0;
         for (int i = 0; i < FLOWER_COUNT; i++) {
-            if (flGone[i] && now >= flRegrow[i]) {
-                flGone[i] = false;
-                flBorn[i] = now;
-                for (int n = 0; n < 3; n++) {
-                    spawn(P_SPARK, screenX(flX[i]), screenY(flowerHeadY(i)), (rnd.nextDouble() - 0.5) * 50,
-                            (rnd.nextDouble() - 0.5) * 50, 0.7, 2.5 * uiScale, 0xFFFFFF, 0);
-                }
+            if (!flGone[i]) {
+                present++;
+            }
+        }
+        if (present >= FLOWER_MAX) {
+            return;
+        }
+        int i = pickFreeSlot(0, FLOWER_COUNT, flGone, flRegrow, now);
+        if (i >= 0) {
+            flGone[i] = false;
+            flBorn[i] = now;
+            for (int n = 0; n < 3; n++) {
+                spawn(P_SPARK, screenX(flX[i]), screenY(flowerHeadY(i)), (rnd.nextDouble() - 0.5) * 50,
+                        (rnd.nextDouble() - 0.5) * 50, 0.7, 2.5 * uiScale, 0xFFFFFF, 0);
             }
         }
     }
@@ -1434,7 +1572,7 @@ public class ThemeEffects {
     // Подбирает свободное место на небе для звезды i (не на деревьях, не рядом с луной и другими звёздами).
     private void placeStar(int i, java.util.Random r) {
         for (int attempt = 0; attempt < 200; attempt++) {
-            double x = 25 + r.nextDouble() * 950;
+            double x = 25 + r.nextDouble() * (BG_W - 50);
             double y = 18 + r.nextDouble() * 285;
             if (inCrown(x, y, 1.12) || Math.hypot(x - MOON_X, y - MOON_Y) < 70) {
                 continue;
@@ -1452,7 +1590,7 @@ public class ThemeEffects {
                 return;
             }
         }
-        stX[i] = 500;
+        stX[i] = BG_W / 2.0;
         stY[i] = 60;
     }
 
@@ -1465,6 +1603,30 @@ public class ThemeEffects {
             stPhase[i] = r.nextDouble() * 6.28;
         }
         starsBuilt = true;
+    }
+
+    // Освещённая часть диска луны. phase: 1-3 растущая (свет справа), 4 полная, 5-7 старая (свет слева).
+    private static java.awt.geom.Area moonLitArea(double cx, double cy, double r, int phase) {
+        java.awt.geom.Area disc = new java.awt.geom.Area(new Ellipse2D.Double(cx - r, cy - r, r * 2, r * 2));
+        if (phase == 4) {
+            return disc;
+        }
+        boolean waxing = phase < 4;
+        double theta = phase * Math.PI / 4;
+        double c = Math.cos(theta);            // > 0 у серпа, < 0 у выпуклой луны
+        // Половина диска со стороны света.
+        double half = waxing ? cx : cx - r;
+        java.awt.geom.Area lit = new java.awt.geom.Area(disc);
+        lit.intersect(new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(half, cy - r, r, r * 2)));
+        // Граница света и тени: эллипс с полуосью r*|cos|.
+        double er = Math.abs(c) * r;
+        java.awt.geom.Area terminator = new java.awt.geom.Area(new Ellipse2D.Double(cx - er, cy - r, er * 2, r * 2));
+        if (c > 0) {
+            lit.subtract(terminator);          // серп: вычитаем эллипс
+        } else {
+            lit.add(terminator);               // выпуклая: добавляем эллипс
+        }
+        return lit;
     }
 
     // Небо в экранных координатах: без кроны деревьев, стволов и всего, что ниже линии горизонта.
@@ -1731,20 +1893,31 @@ public class ThemeEffects {
         } else {
             gm.rotate(angle, mx0, pivotY);
         }
+        int phase = baseTheme == Settings.THEME_CYCLE ? DayCycle.moonPhase() : Settings.getEveningPhase();
+        double lit = (1 - Math.cos(phase * Math.PI / 4)) / 2;            // какая доля диска освещена
         float halo = (float) (r * 2.8);
-        double pulse = 0.9 + 0.1 * Math.sin(time * 1.3);
+        double pulse = (0.9 + 0.1 * Math.sin(time * 1.3)) * (0.2 + 0.8 * lit);   // у тонкого серпа свечение слабее
         gm.setPaint(new RadialGradientPaint((float) mx0, (float) my0, halo, new float[]{0f, 0.35f, 1f},
                 new Color[]{new Color(255, 244, 200, (int) (120 * pulse)), new Color(255, 236, 170, (int) (46 * pulse)),
                         new Color(255, 236, 170, 0)}));
         gm.fill(new Ellipse2D.Double(mx0 - halo, my0 - halo, halo * 2, halo * 2));
-        gm.setPaint(new RadialGradientPaint((float) (mx0 - r * 0.3), (float) (my0 - r * 0.3), (float) (r * 1.5),
-                new float[]{0f, 0.6f, 1f},
-                new Color[]{new Color(255, 250, 226), new Color(240, 228, 186), new Color(206, 192, 148)}));
+        // Тёмная часть диска едва видна (пепельный свет).
+        gm.setColor(new Color(70, 76, 110, 110));
         gm.fill(new Ellipse2D.Double(mx0 - r, my0 - r, r * 2, r * 2));
-        gm.setColor(new Color(150, 136, 100, 70));
-        double[][] craters = {{0.28, -0.22, 0.24}, {-0.30, 0.18, 0.2}, {0.1, 0.42, 0.15}, {-0.1, -0.5, 0.12}, {0.52, 0.2, 0.1}};
-        for (double[] c : craters) {
-            gm.fill(new Ellipse2D.Double(mx0 + c[0] * r - c[2] * r, my0 + c[1] * r - c[2] * r, c[2] * r * 2, c[2] * r * 2));
+        if (phase != 0) {
+            java.awt.geom.Area litArea = moonLitArea(mx0, my0, r, phase);
+            Graphics2D gl = (Graphics2D) gm.create();
+            gl.clip(litArea);
+            gl.setPaint(new RadialGradientPaint((float) (mx0 - r * 0.3), (float) (my0 - r * 0.3), (float) (r * 1.5),
+                    new float[]{0f, 0.6f, 1f},
+                    new Color[]{new Color(255, 250, 226), new Color(240, 228, 186), new Color(206, 192, 148)}));
+            gl.fill(new Ellipse2D.Double(mx0 - r, my0 - r, r * 2, r * 2));
+            gl.setColor(new Color(150, 136, 100, 70));
+            double[][] craters = {{0.28, -0.22, 0.24}, {-0.30, 0.18, 0.2}, {0.1, 0.42, 0.15}, {-0.1, -0.5, 0.12}, {0.52, 0.2, 0.1}};
+            for (double[] c : craters) {
+                gl.fill(new Ellipse2D.Double(mx0 + c[0] * r - c[2] * r, my0 + c[1] * r - c[2] * r, c[2] * r * 2, c[2] * r * 2));
+            }
+            gl.dispose();
         }
         gm.dispose();
 
@@ -1827,7 +2000,8 @@ public class ThemeEffects {
             }
             for (int i = 0; i < APPLE_X.length; i++) {
                 if (!appleGone[i]) {
-                    drawApple(gb, APPLE_X[i], APPLE_Y[i], APPLE_R, 0, 1f);
+                    double grow = appleBorn[i] == 0 ? 1 : Math.min(1, (System.currentTimeMillis() - appleBorn[i]) / 900.0);
+                    drawApple(gb, APPLE_X[i], APPLE_Y[i], APPLE_R * (0.3 + 0.7 * grow), 0, (float) grow);
                 }
             }
             for (int i = 0; i < FALL_MAX; i++) {

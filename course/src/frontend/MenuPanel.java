@@ -201,7 +201,7 @@ public class MenuPanel extends JPanel {
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
-        BufferedImage image = background.get(Math.max(getWidth(), getHeight()));
+        BufferedImage image = background.get(getWidth(), getHeight());
         if (image != null) {
             g.drawImage(image, (getWidth() - image.getWidth()) / 2, (getHeight() - image.getHeight()) / 2, null);
         } else {

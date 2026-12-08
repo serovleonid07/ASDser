@@ -5,7 +5,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 
-// Фоновая картинка (луг, забор, деревья). Квадратная, растягивается на всё окно.
+// Фоновая картинка (луг, забор, деревья). Широкая (16:9), растягивается по высоте или ширине окна так, чтобы закрыть его.
 // Есть три темы: день, вечер, зима (у каждой свой файл). Выбранная тема хранится в Settings.
 // Если файла нет, метод get возвращает null, и поле рисуется на обычном однотонном фоне.
 public class BackgroundImage {
@@ -14,7 +14,8 @@ public class BackgroundImage {
     private BufferedImage original = null;   // исходная картинка выбранной темы
     private int loadedTheme = -1;            // для какой темы она загружена
     private BufferedImage scaled = null;     // картинка нужного размера (кэш)
-    private int scaledSize = -1;             // для какого размера сделан кэш
+    private int scaledW = -1;                // для какого размера сделан кэш
+    private int scaledH = -1;
     private BufferedImage eveningOrig = null;   // вечерняя картинка для темы «Смена суток»
     private BufferedImage dayScaled = null;
     private BufferedImage eveningScaled = null;
@@ -31,7 +32,8 @@ public class BackgroundImage {
             }
             eveningOrig = theme == Settings.THEME_CYCLE ? PieceImages.load(FILES[Settings.THEME_EVENING]) : null;
             scaled = null;
-            scaledSize = -1;
+            scaledW = -1;
+            scaledH = -1;
             dayScaled = null;
             eveningScaled = null;
             blendStep = -1;
@@ -50,46 +52,46 @@ public class BackgroundImage {
         return original;
     }
 
-    // Возвращает фон размером size x size пикселей (или null, если картинки нет).
-    // size берём как большую сторону окна, чтобы фон закрыл его целиком.
-    public BufferedImage get(int size) {
+    // Возвращает фон для окна w x h: картинка растянута так, чтобы закрыть окно целиком (лишнее обрезается
+    // по краям, пропорции сохраняются). Рисовать её нужно по центру окна. Если картинки нет, вернёт null.
+    public BufferedImage get(int w, int h) {
         checkTheme();
-        if (original == null || size <= 0) {
+        if (original == null || w <= 0 || h <= 0) {
             return null;
         }
+        double sc = Math.max((double) w / original.getWidth(), (double) h / original.getHeight());
+        int iw = (int) Math.ceil(original.getWidth() * sc);
+        int ih = (int) Math.ceil(original.getHeight() * sc);
         if (loadedTheme == Settings.THEME_CYCLE && eveningOrig != null) {
-            return blended(size);
+            return blended(iw, ih);
         }
-        if (size != scaledSize) {
-            scaled = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
-            Graphics2D g = scaled.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g.drawImage(original, 0, 0, size, size, null);
-            g.dispose();
-            scaledSize = size;
+        if (iw != scaledW || ih != scaledH || scaled == null) {
+            scaled = scale(original, iw, ih);
+            scaledW = iw;
+            scaledH = ih;
         }
         return scaled;
     }
 
-    private static BufferedImage scale(BufferedImage src, int size) {
-        BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+    private static BufferedImage scale(BufferedImage src, int iw, int ih) {
+        BufferedImage out = new BufferedImage(iw, ih, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = out.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        g.drawImage(src, 0, 0, size, size, null);
+        g.drawImage(src, 0, 0, iw, ih, null);
         g.dispose();
         return out;
     }
 
     // Тема «Смена суток»: плавно перетекает дневной фон в вечерний. Кадр пересобираем,
     // только когда стадия суток заметно изменилась (48 ступеней).
-    private BufferedImage blended(int size) {
-        if (size != scaledSize || dayScaled == null) {
-            dayScaled = scale(original, size);
-            eveningScaled = scale(eveningOrig, size);
-            scaledSize = size;
-            scaled = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+    private BufferedImage blended(int iw, int ih) {
+        if (iw != scaledW || ih != scaledH || dayScaled == null) {
+            dayScaled = scale(original, iw, ih);
+            eveningScaled = scale(eveningOrig, iw, ih);
+            scaledW = iw;
+            scaledH = ih;
+            scaled = new BufferedImage(iw, ih, BufferedImage.TYPE_INT_RGB);
             blendStep = -1;
         }
         double n = DayCycle.night();

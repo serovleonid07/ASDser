@@ -58,8 +58,18 @@ public class Settings {
 
     public static void setTheme(int value) {
         load();
+        if (value == THEME_EVENING && theme != THEME_EVENING) {
+            eveningPhase = new java.util.Random().nextInt(8);     // каждый раз при выборе «Вечера» луна в случайной фазе
+        }
         theme = value;
         save();
+    }
+
+    // Фаза луны на теме «Вечер»: 0 новолуние, 1-3 растущая, 4 полнолуние, 5-7 старая (убывающая).
+    private static int eveningPhase = new java.util.Random().nextInt(8);
+
+    public static int getEveningPhase() {
+        return eveningPhase;
     }
 
     // ---------- Полноэкранный режим ----------

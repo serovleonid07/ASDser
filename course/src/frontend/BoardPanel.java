@@ -440,7 +440,7 @@ public class BoardPanel extends JPanel {
 
     // Рисует фоновую картинку на всю панель (по центру, с обрезкой лишнего по краям).
     private void drawBackground(Graphics2D g) {
-        BufferedImage image = background.get(Math.max(getWidth(), getHeight()));
+        BufferedImage image = background.get(getWidth(), getHeight());
         if (image != null) {
             g.drawImage(image, (getWidth() - image.getWidth()) / 2, (getHeight() - image.getHeight()) / 2, null);
         }
