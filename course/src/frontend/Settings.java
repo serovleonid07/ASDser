@@ -22,7 +22,8 @@ public class Settings {
     public static final int THEME_DAY = 0;
     public static final int THEME_EVENING = 1;
     public static final int THEME_WINTER = 2;
-    public static final String[] THEME_NAMES = {"День", "Вечер", "Зима"};
+    public static final int THEME_CYCLE = 3;
+    public static final String[] THEME_NAMES = {"День", "Вечер", "Зима", "Смена суток"};
 
     public static final int LEVELS = 3;     // число уровней сложности
     public static final int WIN = 0;        // номера в массиве статистики

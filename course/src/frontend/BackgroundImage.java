@@ -9,12 +9,16 @@ import java.awt.image.BufferedImage;
 // Есть три темы: день, вечер, зима (у каждой свой файл). Выбранная тема хранится в Settings.
 // Если файла нет, метод get возвращает null, и поле рисуется на обычном однотонном фоне.
 public class BackgroundImage {
-    private static final String[] FILES = {"background.png", "background_evening.png", "background_winter.png"};
+    private static final String[] FILES = {"background.png", "background_evening.png", "background_winter.png", "background.png"};
 
     private BufferedImage original = null;   // исходная картинка выбранной темы
     private int loadedTheme = -1;            // для какой темы она загружена
     private BufferedImage scaled = null;     // картинка нужного размера (кэш)
     private int scaledSize = -1;             // для какого размера сделан кэш
+    private BufferedImage eveningOrig = null;   // вечерняя картинка для темы «Смена суток»
+    private BufferedImage dayScaled = null;
+    private BufferedImage eveningScaled = null;
+    private int blendStep = -1;              // для какой стадии суток собран кадр
 
     // Следит, чтобы загруженная картинка соответствовала выбранной теме.
     private void checkTheme() {
@@ -25,8 +29,12 @@ public class BackgroundImage {
             if (original == null) {
                 original = PieceImages.load(FILES[0]);   // нет файла темы: берём дневной
             }
+            eveningOrig = theme == Settings.THEME_CYCLE ? PieceImages.load(FILES[Settings.THEME_EVENING]) : null;
             scaled = null;
             scaledSize = -1;
+            dayScaled = null;
+            eveningScaled = null;
+            blendStep = -1;
         }
     }
 
@@ -49,6 +57,9 @@ public class BackgroundImage {
         if (original == null || size <= 0) {
             return null;
         }
+        if (loadedTheme == Settings.THEME_CYCLE && eveningOrig != null) {
+            return blended(size);
+        }
         if (size != scaledSize) {
             scaled = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = scaled.createGraphics();
@@ -57,6 +68,42 @@ public class BackgroundImage {
             g.drawImage(original, 0, 0, size, size, null);
             g.dispose();
             scaledSize = size;
+        }
+        return scaled;
+    }
+
+    private static BufferedImage scale(BufferedImage src, int size) {
+        BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.drawImage(src, 0, 0, size, size, null);
+        g.dispose();
+        return out;
+    }
+
+    // Тема «Смена суток»: плавно перетекает дневной фон в вечерний. Кадр пересобираем,
+    // только когда стадия суток заметно изменилась (48 ступеней).
+    private BufferedImage blended(int size) {
+        if (size != scaledSize || dayScaled == null) {
+            dayScaled = scale(original, size);
+            eveningScaled = scale(eveningOrig, size);
+            scaledSize = size;
+            scaled = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+            blendStep = -1;
+        }
+        double n = DayCycle.night();
+        double mix = Math.max(0, Math.min(1, (n - 0.2) / 0.6));   // день до 0.2, вечер после 0.8
+        int step = (int) Math.round(mix * 48);
+        if (step != blendStep) {
+            blendStep = step;
+            Graphics2D g = scaled.createGraphics();
+            g.drawImage(dayScaled, 0, 0, null);
+            if (step > 0) {
+                g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, step / 48f));
+                g.drawImage(eveningScaled, 0, 0, null);
+            }
+            g.dispose();
         }
         return scaled;
     }

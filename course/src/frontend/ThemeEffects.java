@@ -81,7 +81,8 @@ public class ThemeEffects {
     private int lastH = 0;
 
     // Тема и картинка.
-    private int theme = -1;
+    private int theme = -1;          // тема эффектов: для «Смены суток» это день или вечер по времени суток
+    private int baseTheme = -1;      // тема, выбранная в настройках
     private BufferedImage orig = null;
     private int[] pix = null;        // пиксели исходной картинки
     private int pw = 0;
@@ -320,14 +321,38 @@ public class ThemeEffects {
         uiScale = Math.max(0.7, Math.min(1.5, s));
     }
 
+    // В «Смене суток» эффекты берём дневные или вечерние в зависимости от времени суток.
+    private static int cycleTheme() {
+        return DayCycle.night() > 0.5 ? Settings.THEME_EVENING : Settings.THEME_DAY;
+    }
+
+    // Сила ночных эффектов: 1 в чистом вечере, в «Смене суток» растёт с ночью (0 на закате).
+    private double nightFx() {
+        if (baseTheme == Settings.THEME_CYCLE) {
+            return Math.max(0, Math.min(1, (DayCycle.night() - 0.5) / 0.5));
+        }
+        return theme == Settings.THEME_EVENING ? 1 : 0;
+    }
+
+    // Насколько притушить цвета предметов вечером (1 — не тушить).
+    private double dimF(double evening) {
+        double n = baseTheme == Settings.THEME_CYCLE ? DayCycle.night() : (theme == Settings.THEME_EVENING ? 1 : 0);
+        return 1 - (1 - evening) * n;
+    }
+
     // Следит за сменой темы: загружает картинку темы и начинает эффекты с нуля.
     private void checkTheme() {
         int current = Settings.getTheme();
         BufferedImage image = background.getOriginal();
-        if (current == theme && image == orig) {
+        if (current == Settings.THEME_CYCLE && baseTheme == current && image == orig) {
+            theme = cycleTheme();       // сутки идут: день и вечер сменяют друг друга без сброса
             return;
         }
-        theme = current;
+        if (current == baseTheme && image == orig) {
+            return;
+        }
+        baseTheme = current;
+        theme = current == Settings.THEME_CYCLE ? cycleTheme() : current;
         orig = image;
         initDone = false;
         Achievements.addBit("themes", current);
@@ -620,7 +645,7 @@ public class ThemeEffects {
     // Рисует цветок со стеблем и листиками (координаты фона).
     private void drawFlower(Graphics2D g0, int i, long now) {
         Graphics2D g = (Graphics2D) g0.create();
-        double dim = theme == Settings.THEME_EVENING ? 0.74 : 1;
+        double dim = dimF(0.74);
         double sz = flowerSize(flY[i]);
         double grow = flBorn[i] == 0 ? 1 : Math.min(1, (now - flBorn[i]) / 450.0);
         double x = flX[i];
@@ -673,7 +698,7 @@ public class ThemeEffects {
     // Рисует гриб в рамке box (координаты фона).
     private void drawMushroom(Graphics2D g0, int[] box) {
         Graphics2D g = (Graphics2D) g0.create();
-        double dim = theme == Settings.THEME_EVENING ? 0.74 : 1;
+        double dim = dimF(0.74);
         double bw = box[2] - box[0];
         double bh = box[3] - box[1];
         double cx = box[0] + bw / 2;
@@ -716,6 +741,15 @@ public class ThemeEffects {
         double bgX = (x - ox) / s;
         double bgY = (y - oy) / s;
 
+        if (baseTheme == Settings.THEME_CYCLE && theme == Settings.THEME_DAY) {
+            double[] sun = sunPos();
+            if (sun[3] > 0.15 && Math.hypot(x - sun[0], y - sun[1]) < sun[2] * 1.2 && skyArea().contains(x, y)) {
+                if (act) {
+                    pokeSun(sun);
+                }
+                return true;
+            }
+        }
         if (theme == Settings.THEME_EVENING) {
             double[] moon = moonPos();
             if (Math.hypot(x - moon[0], y - moon[1]) < moon[2] * 1.15) {
@@ -1397,9 +1431,83 @@ public class ThemeEffects {
         starsBuilt = true;
     }
 
+    // Небо в экранных координатах: без кроны деревьев, стволов и всего, что ниже линии горизонта.
+    private java.awt.geom.Area skyArea() {
+        double horizon = screenY(425);
+        java.awt.geom.Area sky = new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(-5000, -5000, 10000 + w, horizon + 5000));
+        for (double[] c : CROWNS) {
+            double rx = c[2] * 1.12 * s;
+            double ry = c[3] * 1.12 * s;
+            sky.subtract(new java.awt.geom.Area(new Ellipse2D.Double(screenX(c[0]) - rx, screenY(c[1]) - ry, rx * 2, ry * 2)));
+            sky.subtract(new java.awt.geom.Area(new java.awt.geom.Rectangle2D.Double(screenX(c[0]) - 34 * s, screenY(c[1]),
+                    68 * s, 300 * s)));
+        }
+        return sky;
+    }
+
+    // Солнце: {x, y, радиус, высота над горизонтом} в экранных координатах.
+    private double[] sunPos() {
+        double e = DayCycle.sunElevation();
+        double visibleTop = -oy / s;
+        double cy = Math.max(visibleTop + 55, 425 - 260 * Math.max(-0.3, e));
+        return new double[]{screenX(DayCycle.sunX()), screenY(cy), Math.max(26, 40 * s), e};
+    }
+
+    private long sunPokeAt = 0;
+
+    private void pokeSun(double[] sun) {
+        sunPokeAt = System.currentTimeMillis();
+        Sounds.play("chime");
+        for (int n = 0; n < 16; n++) {
+            double angle = rnd.nextDouble() * 6.283;
+            spawn(P_SPARK, sun[0] + Math.cos(angle) * sun[2], sun[1] + Math.sin(angle) * sun[2],
+                    Math.cos(angle) * 90, Math.sin(angle) * 90, 0.9 + rnd.nextDouble() * 0.5, 3 * uiScale, 0xFFE9A0, 0);
+        }
+    }
+
+    // Рисует солнце на небе: чем ниже, тем оранжевее и крупнее; за деревьями и горизонтом оно прячется.
+    private void drawSun(Graphics2D g0) {
+        double[] sun = sunPos();
+        if (sun[3] < -0.3) {
+            return;
+        }
+        Graphics2D g = (Graphics2D) g0.create();
+        g.clip(skyArea());
+        double low = 1 - Math.max(0, Math.min(1, sun[3] / 0.6));          // 1 у горизонта, 0 высоко
+        double poke = Math.max(0, 1 - (System.currentTimeMillis() - sunPokeAt) / 700.0);
+        double r = sun[2] * (1 + 0.18 * low + 0.12 * poke);
+        int cr = 255;
+        int cg = (int) (244 - 90 * low);
+        int cb = (int) (190 - 120 * low);
+        float halo = (float) (r * 3.4);
+        double fade = Math.max(0, Math.min(1, (DayCycle.night() > 0.5 ? 1 - (DayCycle.night() - 0.5) / 0.3 : 1)));
+        g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, (float) Math.max(0, fade)));
+        g.setPaint(new RadialGradientPaint((float) sun[0], (float) sun[1], halo, new float[]{0f, 0.3f, 1f},
+                new Color[]{new Color(cr, cg, cb, 150), new Color(cr, cg, cb, 55), new Color(cr, cg, cb, 0)}));
+        g.fill(new Ellipse2D.Double(sun[0] - halo, sun[1] - halo, halo * 2, halo * 2));
+        // Лучи медленно вращаются.
+        g.setColor(new Color(cr, cg, cb, 70));
+        g.setStroke(new BasicStroke((float) (r * 0.12), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (int i = 0; i < 12; i++) {
+            double a = time * 0.15 + i * Math.PI / 6;
+            double len = r * (i % 2 == 0 ? 1.75 : 1.5);
+            g.draw(new Line2D.Double(sun[0] + Math.cos(a) * r * 1.2, sun[1] + Math.sin(a) * r * 1.2,
+                    sun[0] + Math.cos(a) * len, sun[1] + Math.sin(a) * len));
+        }
+        g.setPaint(new RadialGradientPaint((float) (sun[0] - r * 0.25), (float) (sun[1] - r * 0.25), (float) (r * 1.4),
+                new float[]{0f, 0.7f, 1f}, new Color[]{new Color(255, 252, 230), new Color(cr, cg, cb), new Color(cr, cg - 30, cb - 40)}));
+        g.fill(new Ellipse2D.Double(sun[0] - r, sun[1] - r, r * 2, r * 2));
+        g.dispose();
+    }
+
     // Положение и радиус луны на экране: {x, y, радиус}.
     private double[] moonPos() {
         double visibleTop = -oy / s;
+        if (baseTheme == Settings.THEME_CYCLE) {
+            double e = Math.max(-0.3, -DayCycle.sunElevation());          // высота луны над горизонтом
+            double cy = Math.max(visibleTop + 55, 425 - 260 * e);
+            return new double[]{screenX(DayCycle.moonX()), screenY(cy), Math.max(22, 34 * s)};
+        }
         double by = Math.max(MOON_Y, visibleTop + 62);
         return new double[]{screenX(MOON_X), screenY(by), Math.max(22, 34 * s)};
     }
@@ -1575,6 +1683,9 @@ public class ThemeEffects {
         double angle = moonSwingAt == 0 ? 0 : 0.42 * Math.exp(-swingT / 1.5) * Math.sin(swingT * 6.4);
         double pivotY = my0 - r * 3.4;
         Graphics2D gm = (Graphics2D) g.create();
+        if (baseTheme == Settings.THEME_CYCLE) {
+            gm.clip(skyArea());          // луна заходит за горизонт и за деревья
+        }
         if (moonSwingAt != 0 && swingT < 4) {
             double a = Math.max(0, 1 - swingT / 3.5) * 0.5;
             gm.rotate(angle, mx0, pivotY);
@@ -1701,9 +1812,15 @@ public class ThemeEffects {
             drawSnowLayer(g, 0, 0.4);          // дальний снег: мелкий, под игровым полем
         }
 
+        if (baseTheme == Settings.THEME_CYCLE) {
+            drawSun(g);
+        }
         if (theme == Settings.THEME_EVENING) {
-            drawFlashlight(g);
-            drawNightSky(g);          // луна и звёзды светят поверх темноты
+            Graphics2D gn = (Graphics2D) g.create();
+            gn.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, (float) nightFx()));
+            drawFlashlight(gn);
+            drawNightSky(gn);         // луна и звёзды светят поверх темноты
+            gn.dispose();
         }
         g.dispose();
     }
@@ -1730,7 +1847,7 @@ public class ThemeEffects {
         Graphics2D g = (Graphics2D) g0.create();
         g.rotate(rot, cx, cy);
         g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
-        double dim = theme == Settings.THEME_EVENING ? 0.72 : 1;
+        double dim = dimF(0.72);
         g.setColor(shade(0xD8322F, dim));
         g.fill(new Ellipse2D.Double(cx - r, cy - r, 2 * r, 2 * r));
         g.setColor(shade(0x9E1F22, dim));
@@ -1783,11 +1900,19 @@ public class ThemeEffects {
         if (theme == Settings.THEME_WINTER) {
             drawSnowLayer(g, 0.4, 1.01);        // ближний снег: поверх всего
         } else if (theme == Settings.THEME_DAY) {
+            if (baseTheme == Settings.THEME_CYCLE) {
+                g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER,
+                        (float) Math.max(0, Math.min(1, (0.5 - DayCycle.night()) / 0.3))));
+            }
             for (int i = 0; i < BUTTERFLIES; i++) {
                 drawButterfly(g, i);
             }
         } else {
+            g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER,
+                    (float) (baseTheme == Settings.THEME_CYCLE
+                            ? Math.max(0, Math.min(1, (DayCycle.night() - 0.5) / 0.3)) : 1)));
             drawFireflies(g);
+            g.setComposite(java.awt.AlphaComposite.SrcOver);
         }
         drawParticles(g);
         g.dispose();
@@ -1896,7 +2021,7 @@ public class ThemeEffects {
                 Graphics2D g = (Graphics2D) g0.create();
                 g.translate(px[i], py[i]);
                 g.rotate(prot[i]);
-                double dim = theme == Settings.THEME_EVENING ? 0.7 : 1;
+                double dim = dimF(0.7);
                 Color c = shade(rgb, dim);
                 g.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), (int) (255 * fade)));
                 g.fill(new Ellipse2D.Double(-size, -size * 0.5, size * 2, size));
