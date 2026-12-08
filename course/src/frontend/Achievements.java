@@ -225,6 +225,7 @@ public class Achievements {
         for (Def d : ALL) {
             if (d.key.equals(key) && !unlocked.contains(d.id) && progress(d) >= d.target) {
                 unlocked.add(d.id);
+                Sounds.play("achievement");
                 synchronized (pending) {
                     pending.add(d);
                 }

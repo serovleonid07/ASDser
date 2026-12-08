@@ -462,6 +462,7 @@ public class ThemeEffects {
     // Срывает яблоко с дерева (номер i).
     private void pickApple(int i) {
         Achievements.add("apples", 1);
+        Sounds.play("apple_pick");
         appleGone[i] = true;
         appleRegrow[i] = System.currentTimeMillis() + APPLE_REGROW_MS;
         dropApple(APPLE_X[i], APPLE_Y[i]);
@@ -493,6 +494,9 @@ public class ThemeEffects {
                 if (fallY[i] >= fallGround[i]) {
                     fallY[i] = fallGround[i];
                     fallBounces[i]++;
+                    if (fallBounces[i] == 1) {
+                        Sounds.play("apple_thud");
+                    }
                     fallVy[i] = -fallVy[i] * 0.36;
                     fallVx[i] *= 0.5;
                     fallSpin[i] *= 0.5;
@@ -569,6 +573,7 @@ public class ThemeEffects {
     // Срывает цветок i: он исчезает и вырастет снова.
     private void pickFlowerAt(int i) {
         Achievements.add("flowers", 1);
+        Sounds.play("flower");
         flGone[i] = true;
         flRegrow[i] = System.currentTimeMillis() + FLOWER_REGROW_MS;
         double sx0 = screenX(flX[i]);
@@ -733,6 +738,7 @@ public class ThemeEffects {
                 if (Math.hypot(x - bx[i], y - by[i]) < 24 * uiScale) {
                     if (act) {
                         Achievements.add("butterflies", 1);
+                        Sounds.play("flutter");
                         bFlee[i] = 2.2;
                         for (int n = 0; n < 8; n++) {
                             spawn(P_SPARK, bx[i], by[i], (rnd.nextDouble() - 0.5) * 160, (rnd.nextDouble() - 0.5) * 160,
@@ -747,6 +753,7 @@ public class ThemeEffects {
                 if (Math.hypot(x - fx[i], y - fy[i]) < 22 * uiScale) {
                     if (act) {
                         Achievements.add("fireflies", 1);
+                        Sounds.play("chime");
                         fFlash[i] = 1.0;
                         for (int n = 0; n < 10; n++) {
                             spawn(P_SPARK, fx[i], fy[i], (rnd.nextDouble() - 0.5) * 140, (rnd.nextDouble() - 0.5) * 140,
@@ -793,6 +800,7 @@ public class ThemeEffects {
                 if (bgX >= box[0] && bgX <= box[2] && bgY >= box[1] && bgY <= box[3]) {
                     if (act) {
                         Achievements.add("spores", 1);
+                        Sounds.play("spore");
                         for (int n = 0; n < 16; n++) {
                             spawn(P_SPORE, screenX(box[0] + (box[2] - box[0]) * rnd.nextDouble()), screenY(box[1] + 6),
                                     (rnd.nextDouble() - 0.5) * 70, -20 - rnd.nextDouble() * 50, 1.6 + rnd.nextDouble(),
@@ -1158,6 +1166,7 @@ public class ThemeEffects {
         } else {
             smWiggleAt[i] = System.currentTimeMillis();
             Achievements.add("snowman_hi", 1);
+            Sounds.play("hello");
             snowPuff(smX[i], smY[i] - snowmanHeight(5, snowmanUnit(smY[i])) * 0.6, 8);
         }
     }
@@ -1189,11 +1198,13 @@ public class ThemeEffects {
 
     private void advanceSnowman(int i) {
         smStage[i]++;
+        Sounds.play("pop" + Math.min(5, smStage[i]));
         smStageAt[i] = System.currentTimeMillis();
         double u = snowmanUnit(smY[i]);
         snowPuff(smX[i], smY[i] - snowmanHeight(smStage[i], u) * 0.6, 14);
         if (smStage[i] == SM_STAGES) {
             Achievements.add("snowman", 1);
+            Sounds.play("snowman_done");
             Achievements.add("snowmen5", 1);
             snowPuff(smX[i], smY[i] - snowmanHeight(5, u) * 0.5, 26);
         }
@@ -1455,6 +1466,7 @@ public class ThemeEffects {
             conStart = System.currentTimeMillis();
             conType = CONSTELLATION;
             Achievements.addBit("const", CONSTELLATION);
+            Sounds.play("magic");
             for (int n = 0; n < 10; n++) {
                 spawn(P_SPARK, sx0, sy0, (rnd.nextDouble() - 0.5) * 120, (rnd.nextDouble() - 0.5) * 120, 0.9, 3 * uiScale,
                         0xFFE08A, 0);
@@ -1468,6 +1480,7 @@ public class ThemeEffects {
             stVy[i] = (230 + rnd.nextDouble() * 120) * uiScale;
             stLife[i] = 1.5;
             Achievements.add("stars", 1);
+            Sounds.play("star_fall");
         }
     }
 
@@ -1475,6 +1488,7 @@ public class ThemeEffects {
     private void shakeMoon(double[] moon) {
         moonSwingAt = System.currentTimeMillis();
         Achievements.add("moon", 1);
+        Sounds.play("moon");
         for (int n = 0; n < 14; n++) {
             double angle = rnd.nextDouble() * 6.283;
             spawn(P_SPARK, moon[0] + Math.cos(angle) * moon[2], moon[1] + Math.sin(angle) * moon[2],
