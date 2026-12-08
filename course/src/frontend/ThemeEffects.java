@@ -82,6 +82,7 @@ public class ThemeEffects {
 
     // Тема и картинка.
     private int theme = -1;          // тема эффектов: для «Смены суток» это день или вечер по времени суток
+    private final RainEffect rain = new RainEffect();
     private int baseTheme = -1;      // тема, выбранная в настройках
     private BufferedImage orig = null;
     private int[] pix = null;        // пиксели исходной картинки
@@ -301,6 +302,9 @@ public class ThemeEffects {
         } else if (theme == Settings.THEME_EVENING) {
             updateFireflies(dt);
             updateStars(dt);
+        } else if (theme == Settings.THEME_RAIN) {
+            rain.setView(w, h, ox, oy, s, uiScale);
+            rain.update(dt, hasMouse, mx, my, lastMoveMs);
         } else {
             updateSnow(dt);
         }
@@ -352,6 +356,7 @@ public class ThemeEffects {
             return;
         }
         baseTheme = current;
+        rain.reset();
         theme = current == Settings.THEME_CYCLE ? cycleTheme() : current;
         orig = image;
         initDone = false;
@@ -884,6 +889,12 @@ public class ThemeEffects {
             return true;
         }
 
+        if (theme == Settings.THEME_RAIN) {
+            rain.setView(w, h, ox, oy, s, uiScale);
+            if (rain.probe(x, y, act)) {
+                return true;
+            }
+        }
         // Зимой щелчок по любому месту выпускает облачко снежинок (но поле от этого не «занято»).
         if (act && theme == Settings.THEME_WINTER) {
             for (int n = 0; n < 26; n++) {
@@ -1772,6 +1783,10 @@ public class ThemeEffects {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 
+        if (theme == Settings.THEME_RAIN) {
+            rain.setView(w, h, ox, oy, s, uiScale);
+            rain.paintBack(g);
+        }
         if (theme != Settings.THEME_WINTER) {
             Graphics2D gb = (Graphics2D) g.create();
             gb.translate(ox, oy);
@@ -1907,6 +1922,9 @@ public class ThemeEffects {
             for (int i = 0; i < BUTTERFLIES; i++) {
                 drawButterfly(g, i);
             }
+        } else if (theme == Settings.THEME_RAIN) {
+            rain.setView(w, h, ox, oy, s, uiScale);
+            rain.paintFront(g, hasMouse, mx, my);
         } else {
             g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER,
                     (float) (baseTheme == Settings.THEME_CYCLE

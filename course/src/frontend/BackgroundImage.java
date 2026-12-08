@@ -9,7 +9,7 @@ import java.awt.image.BufferedImage;
 // Есть три темы: день, вечер, зима (у каждой свой файл). Выбранная тема хранится в Settings.
 // Если файла нет, метод get возвращает null, и поле рисуется на обычном однотонном фоне.
 public class BackgroundImage {
-    private static final String[] FILES = {"background.png", "background_evening.png", "background_winter.png", "background.png"};
+    private static final String[] FILES = {"background.png", "background_evening.png", "background_winter.png", "background.png", "background_rain.png"};
 
     private BufferedImage original = null;   // исходная картинка выбранной темы
     private int loadedTheme = -1;            // для какой темы она загружена

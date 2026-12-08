@@ -184,10 +184,27 @@ def achievement():
     return mix(*parts)
 
 
+def thunder():
+    t = t_axis(3.2)
+    rumble = bandpass(noise(3.2), 30, 220)
+    swell = np.clip(t / 0.25, 0, 1) * np.exp(-t / 1.1)
+    crack = bandpass(noise(3.2), 600, 3500) * env(t, 0.002, 0.07) * 0.5
+    roll = 0.6 + 0.4 * np.sin(2 * np.pi * 3.1 * t) * np.exp(-t / 1.5)
+    return rumble * swell * roll * 4 + crack
+
+
+def splash():
+    t = t_axis(0.5)
+    body = bandpass(noise(0.5), 700, 4200) * env(t, 0.004, 0.09)
+    plop = glide(480, 160, 0.5, 0.07) * 0.7
+    drops = [(bell(float(f), 0.2, 0.05, ((1, 1.0),)), 0.06 + 0.07 * i) for i, f in enumerate([1500, 1900, 1300])]
+    return mix(body * 0.8, plop, *drops)
+
+
 SOUNDS = {
     'apple_pick': apple_pick, 'apple_thud': apple_thud, 'flower': flower, 'spore': spore, 'leaves': leaves,
     'flutter': flutter, 'chime': chime, 'moon': moon, 'star_fall': star_fall, 'magic': magic, 'snow': snow,
-    'snowman_done': snowman_done, 'hello': hello, 'achievement': achievement,
+    'snowman_done': snowman_done, 'thunder': thunder, 'splash': splash, 'hello': hello, 'achievement': achievement,
 }
 for i, base in enumerate([260, 300, 340, 390, 440], start=1):
     SOUNDS['pop%d' % i] = (lambda b=base: pop(b))
