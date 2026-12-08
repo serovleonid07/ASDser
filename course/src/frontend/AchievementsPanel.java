@@ -31,24 +31,31 @@ public class AchievementsPanel extends JPanel {
     private static final Color GOLD = new Color(0xE0A82E);
     private static final Color TRACK = new Color(0xE3DCCB);
     private static final int ROW_H = 62;
+    private static final int GUIDE_ROW_H = 78;
     private static final int HEAD_H = 34;
 
-    private final ListView list = new ListView();
+    private final ListView list;
     private final JLabel counter = new JLabel();
     private final JScrollPane scroll;
     private final MenuStyle.Button backButton;
 
     public AchievementsPanel(Runnable onBack) {
+        this(onBack, false);
+    }
+
+    // guide = true: страница «Секреты» с подсказками, как получить достижения.
+    public AchievementsPanel(Runnable onBack, boolean guide) {
+        this.list = new ListView(guide);
         setOpaque(false);
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 
         add(Box.createVerticalStrut(2));
-        JLabel title = new JLabel("Достижения");
+        JLabel title = new JLabel(guide ? "Секреты" : "Достижения");
         title.setFont(new Font(Font.SERIF, Font.BOLD, 30));
         title.setForeground(MenuStyle.ORANGE_DOWN);
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
         add(title);
-        counter.setText("Получено: " + Achievements.unlockedCount() + " из " + Achievements.all().size());
+        counter.setText(guide ? "Как получить достижения" : "Получено: " + Achievements.unlockedCount() + " из " + Achievements.all().size());
         counter.setFont(MenuStyle.font(Font.BOLD, 14));
         counter.setForeground(MenuStyle.TEXT);
         counter.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -84,7 +91,9 @@ public class AchievementsPanel extends JPanel {
 
     // Показывается страница: обновляем числа, список вверх, фокус на «Назад».
     public void refresh() {
-        counter.setText("Получено: " + Achievements.unlockedCount() + " из " + Achievements.all().size());
+        if (!list.guide) {
+            counter.setText("Получено: " + Achievements.unlockedCount() + " из " + Achievements.all().size());
+        }
         list.rebuild();
         list.revalidate();
         list.repaint();
@@ -98,7 +107,7 @@ public class AchievementsPanel extends JPanel {
 
     private void scrollBy(int rows) {
         JScrollBar bar = scroll.getVerticalScrollBar();
-        bar.setValue(bar.getValue() + rows * ROW_H);
+        bar.setValue(bar.getValue() + rows * (list.guide ? GUIDE_ROW_H : ROW_H));
     }
 
     private void bindKey(JComponent c, int key, Runnable action) {
@@ -114,6 +123,13 @@ public class AchievementsPanel extends JPanel {
     // Список: строки-заголовки разделов и строки-достижения, всё рисуем сами.
     private static class ListView extends JComponent {
         private final List<Object> rows = new ArrayList<>();   // String (раздел) или Achievements.Def
+        private final boolean guide;
+        private final int rowH;
+
+        ListView(boolean guide) {
+            this.guide = guide;
+            this.rowH = guide ? GUIDE_ROW_H : ROW_H;
+        }
 
         void rebuild() {
             rows.clear();
@@ -131,7 +147,7 @@ public class AchievementsPanel extends JPanel {
         public Dimension getPreferredSize() {
             int h = 4;
             for (Object row : rows) {
-                h += row instanceof String ? HEAD_H : ROW_H;
+                h += row instanceof String ? HEAD_H : rowH;
             }
             return new Dimension(480, h);
         }
@@ -154,17 +170,42 @@ public class AchievementsPanel extends JPanel {
                     }
                     y += HEAD_H;
                 } else {
-                    if (y + ROW_H >= g.getClipBounds().y && y <= g.getClipBounds().y + g.getClipBounds().height) {
-                        paintRow(g, (Achievements.Def) row, y, w);
+                    if (y + rowH >= g.getClipBounds().y && y <= g.getClipBounds().y + g.getClipBounds().height) {
+                        if (guide) {
+                            paintGuideRow(g, (Achievements.Def) row, y, w);
+                        } else {
+                            paintRow(g, (Achievements.Def) row, y, w);
+                        }
                     }
-                    y += ROW_H;
+                    y += rowH;
                 }
             }
             g.dispose();
         }
 
+        // Строка страницы «Секреты»: название и подсказка. У скрытых неполученных только загадка.
+        private void paintGuideRow(Graphics2D g, Achievements.Def d, int y, int w) {
+            boolean done = Achievements.isUnlocked(d);
+            boolean secret = Achievements.isHidden(d) && !done;
+            g.setColor(done ? new Color(255, 246, 214, 235) : new Color(255, 255, 255, 190));
+            g.fill(new RoundRectangle2D.Double(4, y + 2, w - 12, rowH - 6, 16, 16));
+            g.setColor(done ? GOLD : new Color(0xCFC6B4));
+            g.setStroke(new BasicStroke(1.5f));
+            g.draw(new RoundRectangle2D.Double(4, y + 2, w - 12, rowH - 6, 16, 16));
+            Achievements.drawMedal(g, 14, y + 16, 40, done);
+            int textX = 66;
+            int textW = w - textX - 24;
+            g.setFont(MenuStyle.font(Font.BOLD, 15));
+            g.setColor(secret ? new Color(0x8A7F6E) : MenuStyle.TEXT);
+            g.drawString(fit(g, secret ? "Скрытое достижение" : d.title + (done ? "  ✓" : ""), textW), textX, y + 24);
+            g.setFont(MenuStyle.font(secret ? Font.ITALIC : Font.PLAIN, 12));
+            g.setColor(new Color(0x6B6256));
+            drawWrapped(g, secret ? "Подсказка: " + Achievements.hint(d) : Achievements.tip(d), textX, y + 41, textW, 3);
+        }
+
         private void paintRow(Graphics2D g, Achievements.Def d, int y, int w) {
             boolean done = Achievements.isUnlocked(d);
+            boolean secret = Achievements.isHidden(d) && !done;
             int progress = Achievements.progress(d);
             g.setColor(done ? new Color(255, 246, 214, 235) : new Color(255, 255, 255, 190));
             g.fill(new RoundRectangle2D.Double(4, y + 2, w - 12, ROW_H - 6, 16, 16));
@@ -178,10 +219,18 @@ public class AchievementsPanel extends JPanel {
             int textW = w - textX - barW - 30;
             g.setFont(MenuStyle.font(Font.BOLD, 15));
             g.setColor(done ? MenuStyle.TEXT : new Color(0x6B6256));
-            g.drawString(fit(g, d.title, textW), textX, y + 25);
+            g.drawString(fit(g, secret ? "???" : d.title, textW), textX, y + 25);
             g.setFont(MenuStyle.font(Font.PLAIN, 12));
             g.setColor(new Color(0x6B6256));
-            drawWrapped(g, d.desc, textX, y + 41, textW, 2);
+            drawWrapped(g, secret ? "Скрытое достижение: условие станет известно, когда вы его получите. "
+                    + "Намёки ищите в правилах, в разделе «Секреты»." : d.desc, textX, y + 41, textW, 2);
+            if (secret) {
+                g.setFont(MenuStyle.font(Font.BOLD, 12));
+                g.setColor(new Color(0x6B6256));
+                String q = "???";
+                g.drawString(q, w - barW - 20 + (barW - g.getFontMetrics().stringWidth(q)) / 2, y + 36);
+                return;
+            }
 
             // Полоска прогресса справа.
             int bx = w - barW - 20;

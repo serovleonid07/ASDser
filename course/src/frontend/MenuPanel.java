@@ -61,6 +61,7 @@ public class MenuPanel extends JPanel {
     private static final String PAGE_RULES = "rules";
     private static final String PAGE_STATS = "stats";
     private static final String PAGE_ACH = "achievements";
+    private static final String PAGE_GUIDE = "guide";
     private static final String PAGE_PUZZLES = "puzzles";
     private static final String PAGE_TWO = "two";
 
@@ -92,6 +93,7 @@ public class MenuPanel extends JPanel {
     private final JPanel pages = new JPanel(cards);   // страницы меню лежат друг на друге
     private String currentPage = PAGE_MAIN;
     private final StatsPanel statsPanel = new StatsPanel(() -> showPage(PAGE_MAIN));   // страница статистики
+    private final AchievementsPanel guidePanel = new AchievementsPanel(() -> showPage(PAGE_RULES), true);   // «Секреты»: подсказки к достижениям
     private final AchievementsPanel achPanel = new AchievementsPanel(() -> showPage(PAGE_MAIN));   // страница достижений
 
     // Настройки игры против компьютера.
@@ -146,6 +148,7 @@ public class MenuPanel extends JPanel {
         pages.add(createRulesPage(), PAGE_RULES);
         pages.add(statsPanel, PAGE_STATS);
         pages.add(achPanel, PAGE_ACH);
+        pages.add(guidePanel, PAGE_GUIDE);
         pages.add(createPuzzlesPage(), PAGE_PUZZLES);
         pages.add(createTwoPlayersPage(), PAGE_TWO);
         card.add(pages, BorderLayout.CENTER);
@@ -158,6 +161,8 @@ public class MenuPanel extends JPanel {
             public void actionPerformed(ActionEvent e) {
                 if (PAGE_COMPUTER.equals(currentPage) || PAGE_TWO.equals(currentPage) || PAGE_PUZZLES.equals(currentPage)) {
                     showPage(PAGE_PLAY);
+                } else if (PAGE_GUIDE.equals(currentPage)) {
+                    showPage(PAGE_RULES);
                 } else if (!PAGE_MAIN.equals(currentPage)) {
                     showPage(PAGE_MAIN);
                 }
@@ -228,6 +233,8 @@ public class MenuPanel extends JPanel {
                 statsPanel.refresh();
             } else if (PAGE_ACH.equals(name)) {
                 achPanel.refresh();
+            } else if (PAGE_GUIDE.equals(name)) {
+                guidePanel.refresh();
             } else if (PAGE_PUZZLES.equals(name)) {
                 refreshPuzzles();
                 puzzlesFirstButton.requestFocusInWindow();
@@ -591,9 +598,40 @@ public class MenuPanel extends JPanel {
 
         rulesBackButton = bigButton("Назад", () -> showPage(PAGE_MAIN));
         rulesBackButton.setMaximumSize(new Dimension(260, 48));
-        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 8));
+        JPanel backRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 8));
+        backRow.setOpaque(false);
+        backRow.add(rulesBackButton);
+        // Почти незаметная ссылка на страницу «Секреты» (подсказки к достижениям).
+        JLabel secrets = new JLabel("секреты");
+        secrets.setFont(MenuStyle.font(Font.ITALIC, 11));
+        secrets.setForeground(new Color(0xB3A88F));
+        secrets.setBorder(BorderFactory.createEmptyBorder(0, 8, 4, 10));
+        secrets.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        secrets.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                showPage(PAGE_GUIDE);
+            }
+
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                secrets.setForeground(MenuStyle.ORANGE_DOWN);
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                secrets.setForeground(new Color(0xB3A88F));
+            }
+        });
+        JPanel bottom = new JPanel(new BorderLayout());
         bottom.setOpaque(false);
-        bottom.add(rulesBackButton);
+        bottom.add(Box.createHorizontalStrut(70), BorderLayout.WEST);   // чтобы кнопка «Назад» осталась по центру
+        bottom.add(backRow, BorderLayout.CENTER);
+        JPanel east = new JPanel(new BorderLayout());
+        east.setOpaque(false);
+        east.setPreferredSize(new Dimension(70, 10));
+        east.add(secrets, BorderLayout.SOUTH);
+        bottom.add(east, BorderLayout.EAST);
         page.add(bottom, BorderLayout.SOUTH);
 
         // На странице правил стрелки и PageUp/PageDown прокручивают текст.
