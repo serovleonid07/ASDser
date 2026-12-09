@@ -17,9 +17,11 @@ if "%ISCC%"=="" (echo Inno Setup 6 not found. Install it from https://jrsoftware
 rem 1. Compile the game and make the jar.
 if exist build rmdir /s /q build
 mkdir build\classes
-javac --release 17 -encoding UTF-8 -d build\classes src\backend\*.java src\frontend\*.java || goto fail
-xcopy /E /I /Q /Y src\frontend\images build\classes\images >nul
-jar --create --file FoxAndGeese.jar --main-class frontend.Main -C build\classes . || goto fail
+dir /s /b src\*.java > build\sources.txt
+javac --release 17 -encoding UTF-8 -d build\classes @build\sources.txt || goto fail
+robocopy src build\classes /E /XF *.java /XD src\backend src\frontend >nul
+if errorlevel 8 goto fail
+jar --create --file FoxAndGeese.jar --main-class frontend.ui.Main -C build\classes . || goto fail
 rmdir /s /q build
 
 rem 2. Make the program folder with Java inside (exe\FoxAndGeese\FoxAndGeese.exe).
@@ -27,7 +29,7 @@ if exist dist rmdir /s /q dist
 if exist exe rmdir /s /q exe
 mkdir dist
 copy /Y FoxAndGeese.jar dist\ >nul
-jpackage --type app-image --name FoxAndGeese --input dist --main-jar FoxAndGeese.jar --main-class frontend.Main --icon icon.ico --dest exe --app-version 1.0 || goto fail
+jpackage --type app-image --name FoxAndGeese --input dist --main-jar FoxAndGeese.jar --main-class frontend.ui.Main --icon icon.ico --dest exe --app-version 1.0 || goto fail
 rmdir /s /q dist
 
 rem 3. Pack everything into one installer file.

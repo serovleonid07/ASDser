@@ -2,7 +2,7 @@
 """Генератор звуков для игры «Лиса и гуси» (без внешних файлов: всё синтезируется).
 
 Запуск (нужен numpy):  python gen_sounds.py [папка]
-По умолчанию пишет в ../src/frontend/images/sounds. Каждый звук: wav, 22050 Гц, моно, 16 бит.
+По умолчанию пишет в ../src/исходники/звуки/другие (фоновые amb_* — в соседней папке «фоновые»). Каждый звук: wav, 22050 Гц, моно, 16 бит.
 Хочется другой звук: правим функцию ниже и запускаем скрипт ещё раз.
 """
 import os
@@ -321,11 +321,13 @@ def save(path, x):
 
 if __name__ == '__main__':
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                                                '..', 'src', 'frontend', 'images', 'sounds')
+                                                                '..', 'src', 'исходники', 'звуки', 'другие')
     os.makedirs(out_dir, exist_ok=True)
     total = 0
     for name, fn in SOUNDS.items():
-        path = os.path.join(out_dir, name + '.wav')
+        folder = os.path.join(out_dir, '..', 'фоновые') if name.startswith('amb_') and len(sys.argv) < 2 else out_dir
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name + '.wav')
         save(path, fn())
         total += os.path.getsize(path)
         print('%-14s %6.2f s  %5d KB' % (name, os.path.getsize(path) / (SR * 2), os.path.getsize(path) // 1024))
