@@ -111,6 +111,7 @@ public class ThemeEffects {
     private final JComponent host;
     private final BackgroundImage background;
     private final Random rnd = new Random();
+    private final Runners runners = new Runners();
     private final Timer timer = new Timer(25, e -> tick());
 
     // Размеры окна и положение фона в нём.
@@ -352,6 +353,7 @@ public class ThemeEffects {
             return;
         }
         time += dt;
+        runners.update(dt);
         if (baseTheme == Settings.THEME_CYCLE) {
             cycleAcc += dt;
             if (cycleAcc >= 1) {
@@ -1997,6 +1999,13 @@ public class ThemeEffects {
         if (theme == Settings.THEME_RAIN) {
             rain.setView(w, h, ox, oy, s, uiScale);
             rain.paintBack(g);
+        }
+        {
+            Graphics2D gr = (Graphics2D) g.create();
+            gr.translate(ox, oy);
+            gr.scale(s, s);
+            runners.paint(gr, Skins.image(Skins.current(true)), Skins.image(Skins.current(false)));
+            gr.dispose();
         }
         if (theme != Settings.THEME_WINTER) {
             Graphics2D gb = (Graphics2D) g.create();
