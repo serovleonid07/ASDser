@@ -11,6 +11,7 @@ import frontend.ui.*;
 
 import java.awt.AWTEvent;
 import java.awt.BasicStroke;
+import java.awt.GradientPaint;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
@@ -116,6 +117,7 @@ public class ThemeEffects {
     private static final int P_LEAF = 1;    // листок: качается и падает
     private static final int P_SNOW = 2;    // комок снега или снежинка
     private static final int P_SPORE = 3;   // спора гриба: медленно поднимается
+    private static final int P_PUFF = 4;    // мягкий клуб облака спор: растёт и тает
 
     private final JComponent host;
     private final BackgroundImage background;
@@ -883,29 +885,100 @@ public class ThemeEffects {
         g.dispose();
     }
 
-    // Рисует гриб в рамке box (координаты фона).
+    // Рисует гриб в рамке box (координаты фона): шляпка с объёмом и бликом, пластинки под ней, ножка с утолщением,
+    // пятнышки разной формы, рядом маленький грибок и трава у основания.
     private void drawMushroom(Graphics2D g0, int[] box) {
         Graphics2D g = (Graphics2D) g0.create();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
         double dim = dimF(0.74);
         double bw = box[2] - box[0];
         double bh = box[3] - box[1];
         double cx = box[0] + bw / 2;
-        g.setColor(new Color(0, 0, 0, 55));
-        g.fill(new Ellipse2D.Double(box[0] + bw * 0.05, box[3] - bh * 0.1, bw * 0.95, bh * 0.2));
-        g.setColor(shade(0xF1E6CC, dim));
-        g.fill(new java.awt.geom.RoundRectangle2D.Double(cx - bw * 0.16, box[1] + bh * 0.45, bw * 0.32, bh * 0.52, 6, 6));
-        g.setColor(shade(0xC9B994, dim));
-        g.fill(new java.awt.geom.RoundRectangle2D.Double(cx + bw * 0.04, box[1] + bh * 0.45, bw * 0.12, bh * 0.52, 6, 6));
-        g.setColor(shade(0xD33A2C, dim));
-        g.fill(new java.awt.geom.Arc2D.Double(box[0], box[1], bw, bh * 0.95, 0, 180, java.awt.geom.Arc2D.CHORD));
-        g.setColor(shade(0x9C241B, dim));
-        g.fill(new java.awt.geom.Arc2D.Double(box[0] + bw * 0.04, box[1] + bh * 0.28, bw * 0.92, bh * 0.45, 180, 180,
-                java.awt.geom.Arc2D.CHORD));
-        g.setColor(shade(0xFFFFFF, dim));
-        g.fill(new Ellipse2D.Double(cx - bw * 0.3, box[1] + bh * 0.2, bw * 0.17, bh * 0.14));
-        g.fill(new Ellipse2D.Double(cx + bw * 0.1, box[1] + bh * 0.12, bw * 0.2, bh * 0.16));
-        g.fill(new Ellipse2D.Double(cx - bw * 0.06, box[1] + bh * 0.3, bw * 0.12, bh * 0.1));
+        // мягкая тень на траве
+        g.setPaint(new RadialGradientPaint((float) (cx + bw * 0.1), (float) (box[3] - bh * 0.02), (float) (bw * 0.75),
+                new float[]{0f, 1f}, new Color[]{new Color(0, 0, 0, 80), new Color(0, 0, 0, 0)}));
+        g.fill(new Ellipse2D.Double(cx - bw * 0.7, box[3] - bh * 0.14, bw * 1.5, bh * 0.28));
+        // маленький грибок слева
+        drawMushroomBody(g, cx - bw * 0.62, box[3] + 1, bw * 0.4, bh * 0.5, dim, 0.4);
+        drawMushroomBody(g, cx, box[3], bw, bh, dim, 1.0);
+        // трава у основания
+        g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (int i = 0; i < 9; i++) {
+            double gx = cx - bw * 0.7 + i * bw * 0.17;
+            double lean = (i % 3 - 1) * 4;
+            double blade = bh * (0.12 + 0.1 * ((i * 7) % 4) / 3.0);
+            g.setColor(shade(i % 2 == 0 ? 0x4E9A38 : 0x6DB84A, dim));
+            g.draw(new java.awt.geom.Line2D.Double(gx, box[3] + 2, gx + lean, box[3] + 2 - blade));
+        }
         g.dispose();
+    }
+
+    // Один гриб с основанием в точке (cx, base), шириной шляпки bw и общей высотой bh.
+    private void drawMushroomBody(Graphics2D g, double cx, double base, double bw, double bh, double dim, double k) {
+        double top = base - bh;
+        double capH = bh * 0.62;
+        double stemTop = top + capH * 0.7;
+        // ножка: сужается кверху, внизу утолщение
+        java.awt.geom.Path2D stem = new java.awt.geom.Path2D.Double();
+        stem.moveTo(cx - bw * 0.15, stemTop);
+        stem.curveTo(cx - bw * 0.12, base - bh * 0.3, cx - bw * 0.2, base - bh * 0.12, cx - bw * 0.22, base);
+        stem.lineTo(cx + bw * 0.22, base);
+        stem.curveTo(cx + bw * 0.2, base - bh * 0.12, cx + bw * 0.14, base - bh * 0.3, cx + bw * 0.15, stemTop);
+        stem.closePath();
+        g.setPaint(new GradientPaint((float) (cx - bw * 0.22), 0, shade(0xF7EDD8, dim), (float) (cx + bw * 0.22), 0, shade(0xB8A47C, dim)));
+        g.fill(stem);
+        g.setColor(new Color(0, 0, 0, 38));
+        g.fill(new Ellipse2D.Double(cx - bw * 0.16, stemTop - 1, bw * 0.32, bh * 0.09));   // тень от шляпки
+        // кольцо на ножке
+        g.setColor(shade(0xEFE3C6, dim));
+        g.fill(new Ellipse2D.Double(cx - bw * 0.17, stemTop + bh * 0.1, bw * 0.34, bh * 0.07));
+        // пластинки под шляпкой
+        double gillY = top + capH * 0.86;
+        g.setColor(shade(0xE6D2A6, dim));
+        g.fill(new Ellipse2D.Double(cx - bw * 0.46, gillY - bh * 0.045, bw * 0.92, bh * 0.14));
+        g.setColor(new Color(120, 90, 50, 70));
+        g.setStroke(new BasicStroke(0.8f));
+        for (int i = -4; i <= 4; i++) {
+            g.draw(new java.awt.geom.Line2D.Double(cx + i * bw * 0.1, gillY - bh * 0.02, cx + i * bw * 0.075, gillY + bh * 0.07));
+        }
+        // шляпка: купол с градиентом (свет слева сверху, тень по краю)
+        java.awt.geom.Path2D cap = new java.awt.geom.Path2D.Double();
+        cap.moveTo(cx - bw * 0.5, gillY);
+        cap.curveTo(cx - bw * 0.52, top + capH * 0.2, cx - bw * 0.2, top - bh * 0.02, cx, top);
+        cap.curveTo(cx + bw * 0.22, top - bh * 0.02, cx + bw * 0.52, top + capH * 0.22, cx + bw * 0.5, gillY);
+        cap.curveTo(cx + bw * 0.25, gillY + bh * 0.06, cx - bw * 0.25, gillY + bh * 0.06, cx - bw * 0.5, gillY);
+        cap.closePath();
+        g.setPaint(new RadialGradientPaint((float) (cx - bw * 0.16), (float) (top + capH * 0.28), (float) (bw * 0.78),
+                new float[]{0f, 0.45f, 1f},
+                new Color[]{shade(0xFF7A62, dim), shade(0xD7392B, dim), shade(0x7F1912, dim)}));
+        g.fill(cap);
+        // пятнышки разной формы с тенью
+        double[][] spots = {{-0.25, 0.32, 0.17, 0.12}, {0.08, 0.16, 0.2, 0.14}, {0.3, 0.42, 0.12, 0.09},
+                {-0.05, 0.5, 0.11, 0.07}, {0.22, 0.25, 0.08, 0.07}, {-0.34, 0.5, 0.08, 0.06}};
+        java.awt.Shape oldClip = g.getClip();
+        g.clip(cap);
+        for (double[] sp : spots) {
+            double sx = cx + sp[0] * bw;
+            double sy = top + sp[1] * capH;
+            double sw = sp[2] * bw * k;
+            double sh = sp[3] * capH * k;
+            if (k < 1) {
+                sw = sp[2] * bw;
+                sh = sp[3] * capH;
+            }
+            g.setColor(new Color(90, 20, 15, 70));
+            g.fill(new Ellipse2D.Double(sx - sw / 2 + 1, sy - sh / 2 + 1.2, sw, sh));
+            g.setColor(shade(0xFFFBEF, dim));
+            g.fill(new Ellipse2D.Double(sx - sw / 2, sy - sh / 2, sw, sh));
+        }
+        // блик
+        g.setPaint(new GradientPaint((float) (cx - bw * 0.3), (float) (top + capH * 0.1), new Color(255, 255, 255, 120),
+                (float) (cx - bw * 0.1), (float) (top + capH * 0.4), new Color(255, 255, 255, 0)));
+        g.fill(new Ellipse2D.Double(cx - bw * 0.38, top + capH * 0.08, bw * 0.34, capH * 0.3));
+        // тёмная кромка снизу
+        g.setPaint(new GradientPaint(0, (float) (gillY - capH * 0.3), new Color(60, 0, 0, 0), 0, (float) (gillY + bh * 0.05), new Color(60, 0, 0, 90)));
+        g.fill(new java.awt.geom.Rectangle2D.Double(cx - bw * 0.55, gillY - capH * 0.3, bw * 1.1, capH * 0.4));
+        g.setClip(oldClip);
     }
 
     // ---------- Щелчки ----------
@@ -1023,10 +1096,20 @@ public class ThemeEffects {
                     if (act) {
                         Achievements.add("spores", 1);
                         Sounds.play("spore");
-                        for (int n = 0; n < 16; n++) {
-                            spawn(P_SPORE, screenX(box[0] + (box[2] - box[0]) * rnd.nextDouble()), screenY(box[1] + 6),
-                                    (rnd.nextDouble() - 0.5) * 70, -20 - rnd.nextDouble() * 50, 1.6 + rnd.nextDouble(),
-                                    2.5 * uiScale, 0xF4E9C8, 0);
+                        double capX = (box[0] + box[2]) / 2.0;
+                        // объёмное облако: сначала крупные мягкие клубы, поверх них россыпь спор
+                        for (int n = 0; n < 9; n++) {
+                            double a = rnd.nextDouble() * Math.PI * 2;
+                            spawn(P_PUFF, screenX(capX + Math.cos(a) * 14), screenY(box[1] + 4 + Math.sin(a) * 6),
+                                    Math.cos(a) * (14 + rnd.nextDouble() * 22), -12 - rnd.nextDouble() * 26,
+                                    2.2 + rnd.nextDouble() * 1.4, (9 + rnd.nextDouble() * 9) * uiScale, 0xF1E6C2, 0);
+                        }
+                        for (int n = 0; n < 48; n++) {
+                            double a = rnd.nextDouble() * Math.PI * 2;
+                            double sp = 14 + rnd.nextDouble() * 70;
+                            spawn(P_SPORE, screenX(capX + (rnd.nextDouble() - 0.5) * (box[2] - box[0])), screenY(box[1] + 6),
+                                    Math.cos(a) * sp, -18 - rnd.nextDouble() * 55, 1.8 + rnd.nextDouble() * 1.8,
+                                    (1.4 + rnd.nextDouble() * 2.4) * uiScale, rnd.nextBoolean() ? 0xF4E9C8 : 0xE8D9A8, 0);
                         }
                     }
                     return true;
@@ -1166,7 +1249,8 @@ public class ThemeEffects {
                 // Листок: падает до скорости около 60 пикселей в секунду и качается из стороны в сторону.
                 pvy[i] += (pgrav[i] - pvy[i] * 1.2) * dt;
                 pvx[i] += (Math.sin(time * 2.6 + prot[i] * 3) * 55 - pvx[i]) * Math.min(1, dt * 2.5);
-            } else if (ptype[i] == P_SPORE) {
+            } else if (ptype[i] == P_SPORE || ptype[i] == P_PUFF) {
+                pvx[i] += Math.sin(time * 2 + prot[i] * 4) * 12 * dt;
                 pvx[i] *= Math.exp(-1.2 * dt);
                 pvy[i] += (-14 - pvy[i]) * Math.min(1, dt * 1.2);
             } else {
@@ -2013,7 +2097,7 @@ public class ThemeEffects {
             Graphics2D gr = (Graphics2D) g.create();
             gr.translate(ox, oy);
             gr.scale(s, s);
-            runners.paint(gr, Skins.image(Skins.current(true)), Skins.image(Skins.current(false)));
+            runners.paint(gr, Skins.current(true), Skins.current(false));
             gr.dispose();
         }
         if (theme != Settings.THEME_WINTER) {
@@ -2281,6 +2365,25 @@ public class ThemeEffects {
                 double d = size * (0.4 + 0.6 * frac);
                 g0.setColor(new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, (int) (255 * fade)));
                 g0.fill(new Ellipse2D.Double(px[i] - d, py[i] - d, d * 2, d * 2));
+            } else if (ptype[i] == P_PUFF) {
+                double d = size * (2.0 - 1.0 * frac);
+                int a = (int) (95 * Math.min(1, frac * 2.2) * Math.min(1, (1 - frac) * 6 + 0.25));
+                g0.setPaint(new RadialGradientPaint((float) px[i], (float) py[i], (float) d,
+                        new float[]{0f, 0.6f, 1f},
+                        new Color[]{new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a),
+                                new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a / 2),
+                                new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 0)}));
+                g0.fill(new Ellipse2D.Double(px[i] - d, py[i] - d, d * 2, d * 2));
+            } else if (ptype[i] == P_SPORE) {
+                double d = size * (0.8 + 0.4 * frac);
+                int a = (int) (230 * fade);
+                g0.setPaint(new RadialGradientPaint((float) px[i], (float) py[i], (float) (d * 2.6),
+                        new float[]{0f, 1f},
+                        new Color[]{new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a / 3),
+                                new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 0)}));
+                g0.fill(new Ellipse2D.Double(px[i] - d * 2.6, py[i] - d * 2.6, d * 5.2, d * 5.2));
+                g0.setColor(new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a));
+                g0.fill(new Ellipse2D.Double(px[i] - d * 0.6, py[i] - d * 0.6, d * 1.2, d * 1.2));
             } else if (ptype[i] == P_SNOW) {
                 g0.setColor(new Color(255, 255, 255, (int) (235 * fade)));
                 g0.fill(new Ellipse2D.Double(px[i] - size / 2, py[i] - size / 2, size, size));
