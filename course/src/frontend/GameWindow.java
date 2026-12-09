@@ -197,9 +197,9 @@ public class GameWindow extends JFrame {
             repaint();
         });
         theme.add(effectsItem);
-        javax.swing.JCheckBoxMenuItem soundItem = new javax.swing.JCheckBoxMenuItem("Звук", Settings.isSound());
-        soundItem.addActionListener(e -> Settings.setSound(soundItem.isSelected()));
-        theme.add(soundItem);
+        javax.swing.JMenuItem volumeItem = new javax.swing.JMenuItem("Громкость…");
+        volumeItem.addActionListener(e -> VolumePanel.showDialog(this));
+        theme.add(volumeItem);
         javax.swing.JCheckBoxMenuItem fullItem = new javax.swing.JCheckBoxMenuItem("Полный экран", Settings.isFullscreen());
         fullItem.addActionListener(e -> {
             Settings.setFullscreen(fullItem.isSelected());

@@ -146,6 +146,7 @@ public class ThemeEffects {
     private double mvy = 0;
     private boolean hasMouse = false;
     private long lastMoveMs = 0;      // когда мышь двигалась в последний раз
+    private double cycleAcc = 0;      // секунды на теме «Смена суток» (для достижения)
     private double lanternAcc = 0;    // накоплено секунд работы фонарика (для достижения)
 
     // ---------- Яблоки ----------
@@ -351,6 +352,13 @@ public class ThemeEffects {
             return;
         }
         time += dt;
+        if (baseTheme == Settings.THEME_CYCLE) {
+            cycleAcc += dt;
+            if (cycleAcc >= 1) {
+                cycleAcc -= 1;
+                Achievements.add("cycle_sec", 1);
+            }
+        }
         if (theme == Settings.THEME_EVENING && hasMouse && System.currentTimeMillis() - lastMoveMs < 2500) {
             lanternAcc += dt;
             if (lanternAcc >= 1) {
@@ -403,7 +411,8 @@ public class ThemeEffects {
         w = host.getWidth();
         h = host.getHeight();
         // Картинка растянута так, чтобы закрыть окно целиком (как в BackgroundImage.get).
-        double aspect = orig != null && orig.getHeight() > 0 ? (double) orig.getWidth() / orig.getHeight() : 1.0;
+        BufferedImage shape = background.getOriginal() != null ? background.getOriginal() : orig;   // берём актуальную картинку темы
+        double aspect = shape != null && shape.getHeight() > 0 ? (double) shape.getWidth() / shape.getHeight() : 1.0;
         double imgH = Math.max(h, w / aspect);
         ox = (int) Math.round((w - imgH * aspect) / 2);
         oy = (int) Math.round((h - imgH) / 2);
@@ -1655,6 +1664,7 @@ public class ThemeEffects {
 
     private void pokeSun(double[] sun) {
         sunPokeAt = System.currentTimeMillis();
+        Achievements.add("sun_poke", 1);
         Sounds.play("chime");
         for (int n = 0; n < 16; n++) {
             double angle = rnd.nextDouble() * 6.283;
@@ -1894,6 +1904,9 @@ public class ThemeEffects {
             gm.rotate(angle, mx0, pivotY);
         }
         int phase = baseTheme == Settings.THEME_CYCLE ? DayCycle.moonPhase() : Settings.getEveningPhase();
+        if (baseTheme == Settings.THEME_CYCLE && nightFx() > 0.5) {
+            Achievements.addBit("phases", phase);       // луна этой фазы видна на небе
+        }
         double lit = (1 - Math.cos(phase * Math.PI / 4)) / 2;            // какая доля диска освещена
         float halo = (float) (r * 2.8);
         double pulse = (0.9 + 0.1 * Math.sin(time * 1.3)) * (0.2 + 0.8 * lit);   // у тонкого серпа свечение слабее

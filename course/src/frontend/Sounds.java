@@ -30,7 +30,7 @@ public final class Sounds {
     }
 
     public static void play(String name) {
-        if (broken || !Settings.isSound()) {
+        if (broken || !Settings.isSound() || Settings.getMasterVolume() * Settings.getSfxVolume() < 20) {
             return;
         }
         pool.execute(() -> playNow(name));
@@ -55,6 +55,13 @@ public final class Sounds {
                 }
             });
             clip.open(in);
+            double level = Settings.getMasterVolume() / 100.0 * Settings.getSfxVolume() / 100.0;
+            if (clip.isControlSupported(javax.sound.sampled.FloatControl.Type.MASTER_GAIN)) {
+                javax.sound.sampled.FloatControl gain =
+                        (javax.sound.sampled.FloatControl) clip.getControl(javax.sound.sampled.FloatControl.Type.MASTER_GAIN);
+                double db = 20 * Math.log10(Math.max(0.001, level));
+                gain.setValue((float) Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), db)));
+            }
             clip.start();
         } catch (Throwable e) {
             broken = true;   // нет аудиоустройства: больше не пробуем

@@ -90,7 +90,12 @@ public final class Ambient {
             }
             if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
                 FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-                double db = LOUDEST_DB - MAX_DB_RANGE * (1 - cur);
+                double level = cur * Settings.getMasterVolume() / 100.0 * Settings.getAmbientVolume() / 100.0;
+                if (level < 0.005) {
+                    clip.stop();
+                    continue;
+                }
+                double db = LOUDEST_DB - MAX_DB_RANGE * (1 - level);
                 gain.setValue((float) Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), db)));
             }
             if (!clip.isRunning()) {

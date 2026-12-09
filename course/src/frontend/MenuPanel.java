@@ -66,6 +66,7 @@ public class MenuPanel extends JPanel {
     private static final String PAGE_STATS = "stats";
     private static final String PAGE_ACH = "achievements";
     private static final String PAGE_GUIDE = "guide";
+    private static final String PAGE_VOLUME = "volume";
     private static final String PAGE_PUZZLES = "puzzles";
     private static final String PAGE_TWO = "two";
 
@@ -97,6 +98,7 @@ public class MenuPanel extends JPanel {
     private final JPanel pages = new JPanel(cards);   // страницы меню лежат друг на друге
     private String currentPage = PAGE_MAIN;
     private final StatsPanel statsPanel = new StatsPanel(() -> showPage(PAGE_MAIN));   // страница статистики
+    private final VolumePanel volumePanel = new VolumePanel(() -> showPage(PAGE_MAIN));
     private final AchievementsPanel guidePanel = new AchievementsPanel(() -> showPage(PAGE_RULES), true);   // «Секреты»: подсказки к достижениям
     private final AchievementsPanel achPanel = new AchievementsPanel(() -> showPage(PAGE_MAIN));   // страница достижений
 
@@ -153,6 +155,7 @@ public class MenuPanel extends JPanel {
         pages.add(statsPanel, PAGE_STATS);
         pages.add(achPanel, PAGE_ACH);
         pages.add(guidePanel, PAGE_GUIDE);
+        pages.add(volumePanel, PAGE_VOLUME);
         pages.add(createPuzzlesPage(), PAGE_PUZZLES);
         pages.add(createTwoPlayersPage(), PAGE_TWO);
         card.add(pages, BorderLayout.CENTER);
@@ -239,6 +242,8 @@ public class MenuPanel extends JPanel {
                 achPanel.refresh();
             } else if (PAGE_GUIDE.equals(name)) {
                 guidePanel.refresh();
+            } else if (PAGE_VOLUME.equals(name)) {
+                volumePanel.getFocusButton().requestFocusInWindow();
             } else if (PAGE_PUZZLES.equals(name)) {
                 refreshPuzzles();
                 puzzlesFirstButton.requestFocusInWindow();
@@ -304,11 +309,7 @@ public class MenuPanel extends JPanel {
             effectsButton.setText(toggleText("Эффекты", Settings.isEffects()));
             repaint();
         });
-        MenuStyle.Button soundButton = bigButton(toggleText("Звук", Settings.isSound()), null);
-        soundButton.addActionListener(e -> {
-            Settings.setSound(!Settings.isSound());
-            soundButton.setText(toggleText("Звук", Settings.isSound()));
-        });
+        MenuStyle.Button soundButton = bigButton("Громкость", () -> showPage(PAGE_VOLUME));
         MenuStyle.Button screenButton = bigButton(screenText(), null);
         screenButton.addActionListener(e -> {
             Settings.setFullscreen(!Settings.isFullscreen());

@@ -12,8 +12,10 @@ import javax.imageio.ImageIO;
 // Картинки фишек (лиса и гусь). Загружает файлы и умеет менять их размер под размер клетки.
 // Если картинки не найдены, методы возвращают null, и поле рисует обычные кружки.
 public class PieceImages {
-    private final BufferedImage foxOriginal = load("fox.png");     // исходная картинка лисы
-    private final BufferedImage gooseOriginal = load("goose.png"); // исходная картинка гуся
+    private BufferedImage foxOriginal = load("fox.png");     // исходная картинка лисы (с учётом надетого наряда)
+    private BufferedImage gooseOriginal = load("goose.png"); // исходная картинка гуся
+    private String foxFile = "fox.png";                      // какой наряд сейчас загружен
+    private String gooseFile = "goose.png";
 
     private BufferedImage foxScaled = null;     // лиса уже нужного размера (кэш)
     private BufferedImage gooseScaled = null;   // гусь уже нужного размера (кэш)
@@ -66,7 +68,23 @@ public class PieceImages {
 
     // Если размер клетки изменился, заново готовим уменьшенные картинки.
     private void prepare(int size) {
-        if (size == scaledSize) {
+        // Наряд мог смениться: берём картинки надетых нарядов (если их нет, обычные).
+        Skins.Skin fox = Skins.current(true);
+        Skins.Skin goose = Skins.current(false);
+        boolean changed = false;
+        if (!fox.file.equals(foxFile)) {
+            foxFile = fox.file;
+            BufferedImage im = Skins.image(fox);
+            foxOriginal = im != null ? im : load("fox.png");
+            changed = true;
+        }
+        if (!goose.file.equals(gooseFile)) {
+            gooseFile = goose.file;
+            BufferedImage im = Skins.image(goose);
+            gooseOriginal = im != null ? im : load("goose.png");
+            changed = true;
+        }
+        if (size == scaledSize && !changed) {
             return;
         }
         foxScaled = foxOriginal == null ? null : scale(foxOriginal, size);

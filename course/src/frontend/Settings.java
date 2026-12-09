@@ -47,6 +47,12 @@ public class Settings {
     private static boolean effects = true;     // живые эффекты тем (яблоки, снег, фонарик...)
     private static boolean sound = true;       // звуки
     private static boolean fullscreen = true;  // полноэкранный режим (по умолчанию включён)
+    private static String foxSkin = "fox_classic";       // надетые наряды (см. Skins)
+    private static String gooseSkin = "goose_classic";
+    private static boolean skinAuto = false;   // подбирать наряд по теме
+    private static int masterVolume = 80;      // громкость 0..100: общая, звуки действий, фоновые звуки
+    private static int sfxVolume = 100;
+    private static int ambientVolume = 70;
     private static boolean loaded = false;
 
     // ---------- Тема ----------
@@ -70,6 +76,84 @@ public class Settings {
 
     public static int getEveningPhase() {
         return eveningPhase;
+    }
+
+    private static int parseVolume(String line, int fallback) {
+        try {
+            return Math.max(0, Math.min(100, Integer.parseInt(line.trim())));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    // ---------- Громкость ----------
+
+    public static int getMasterVolume() {
+        load();
+        return masterVolume;
+    }
+
+    public static void setMasterVolume(int v) {
+        load();
+        masterVolume = Math.max(0, Math.min(100, v));
+        save();
+    }
+
+    public static int getSfxVolume() {
+        load();
+        return sfxVolume;
+    }
+
+    public static void setSfxVolume(int v) {
+        load();
+        sfxVolume = Math.max(0, Math.min(100, v));
+        save();
+    }
+
+    public static int getAmbientVolume() {
+        load();
+        return ambientVolume;
+    }
+
+    public static void setAmbientVolume(int v) {
+        load();
+        ambientVolume = Math.max(0, Math.min(100, v));
+        save();
+    }
+
+    // ---------- Наряды ----------
+
+    public static String getFoxSkin() {
+        load();
+        return foxSkin;
+    }
+
+    public static void setFoxSkin(String id) {
+        load();
+        foxSkin = id;
+        save();
+    }
+
+    public static String getGooseSkin() {
+        load();
+        return gooseSkin;
+    }
+
+    public static void setGooseSkin(String id) {
+        load();
+        gooseSkin = id;
+        save();
+    }
+
+    public static boolean isSkinAuto() {
+        load();
+        return skinAuto;
+    }
+
+    public static void setSkinAuto(boolean value) {
+        load();
+        skinAuto = value;
+        save();
     }
 
     // ---------- Полноэкранный режим ----------
@@ -195,6 +279,12 @@ public class Settings {
             String line6 = reader.readLine();   // строки 6-7 тоже могут отсутствовать в старом файле
             String line7 = reader.readLine();
             String line8 = reader.readLine();   // строка 8: полный экран (в старых файлах нет)
+            String line9 = reader.readLine();   // строки 9-11: наряды
+            String line10 = reader.readLine();
+            String line11 = reader.readLine();
+            String line12 = reader.readLine();   // строки 12-14: громкость
+            String line13 = reader.readLine();
+            String line14 = reader.readLine();
             int newTheme = Integer.parseInt(line1.trim());
             String[] parts = line2.trim().split(" ");
             int[][] newStats = new int[LEVELS][3];
@@ -219,6 +309,16 @@ public class Settings {
             effects = newEffects;
             sound = newSound;
             fullscreen = newFullscreen;
+            if (line9 != null && !line9.trim().isEmpty()) {
+                foxSkin = line9.trim();
+            }
+            if (line10 != null && !line10.trim().isEmpty()) {
+                gooseSkin = line10.trim();
+            }
+            skinAuto = line11 != null && line11.trim().equals("1");
+            masterVolume = parseVolume(line12, 80);
+            sfxVolume = parseVolume(line13, 100);
+            ambientVolume = parseVolume(line14, 70);
             humanStats[0] = newHuman[0];
             humanStats[1] = newHuman[1];
             humanStats[2] = newHuman[2];
@@ -250,6 +350,12 @@ public class Settings {
             text.append(effects ? 1 : 0).append("\n");
             text.append(sound ? 1 : 0).append("\n");
             text.append(fullscreen ? 1 : 0).append("\n");
+            text.append(foxSkin).append("\n");
+            text.append(gooseSkin).append("\n");
+            text.append(skinAuto ? 1 : 0).append("\n");
+            text.append(masterVolume).append("\n");
+            text.append(sfxVolume).append("\n");
+            text.append(ambientVolume).append("\n");
             writer.write(text.toString());
         } catch (IOException e) {
             // не страшно

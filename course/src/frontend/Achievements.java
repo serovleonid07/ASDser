@@ -96,6 +96,16 @@ public class Achievements {
         defBits("const1", g, "Звездочёт", "Найти созвездие: щёлкните по золотой звезде", "const", 1);
         defBits("const2", g, "Звёздная карта", "Найти оба созвездия: лисы и гуся (в каждый запуск игры звёзды рисуют своё)", "const", 2);
 
+        g = "Смена суток";
+        def("cycle_day", g, "Полные сутки", "Провести целый день на теме «Смена суток» (3 минуты)", "cycle_sec", 180);
+        def("sun10", g, "Солнечный зайчик", "Щёлкнуть по солнцу 10 раз", "sun_poke", 10);
+        defBits("phases8", g, "Лунный календарь", "Увидеть все 8 фаз луны на теме «Смена суток»", "phases", 8);
+
+        g = "Дождь";
+        def("umbrella60", g, "Под зонтом", "Продержаться под зонтиком под дождём 60 секунд", "umbrella_sec", 60);
+        def("puddles30", g, "Шлёпать по лужам", "Расплескать лужи 30 раз", "puddles", 30);
+        def("thunder5", g, "Громовержец", "Вызвать 5 молний щелчком по тучам", "thunder", 5);
+
         g = "Партии против компьютера";
         String[] sides = {"гусей", "лисы"};
         String[] keys = {"win_g_", "win_f_"};
@@ -111,16 +121,18 @@ public class Achievements {
         def("draw1", g, "Миротворец", "Сыграть вничью с компьютером", "draws", 1);
         def("games25", g, "Ветеран", "Сыграть 25 партий против компьютера", "games", 25);
 
-        g = "Дождь";
-        def("umbrella60", g, "Под зонтом", "Продержаться под зонтиком под дождём 60 секунд", "umbrella_sec", 60);
-        def("puddles30", g, "Шлёпать по лужам", "Расплескать лужи 30 раз", "puddles", 30);
-        def("thunder5", g, "Громовержец", "Вызвать 5 молний щелчком по тучам", "thunder", 5);
-
         g = "Игра и задачи";
         def("hh1", g, "Игра с другом", "Закончить партию вдвоём с человеком", "hh_games", 1);
         defBits("puzzles5", g, "Решатель", "Решить 5 задач", "puzzles", 5);
         defBits("puzzlesAll", g, "Мастер задач", "Решить все задачи", "puzzles", PuzzleBook.count());
         defBits("themes", g, "Все времена года", "Посмотреть все темы оформления", "themes", Settings.THEME_NAMES.length);
+
+        g = "Наряды";
+        def("skin_wear1", g, "Переодевание", "Надеть любой открытый наряд", "skin_wear", 1);
+        def("skins1", g, "Обновка", "Открыть первый наряд", "skins_open", 1);
+        def("skins6", g, "Гардероб", "Открыть 6 нарядов", "skins_open", 6);
+        def("skins12", g, "Модник", "Открыть 12 нарядов", "skins_open", 12);
+        def("skinsAll", g, "Коллекционер", "Открыть все наряды", "skins_open", Skins.openableCount());
 
         // ---- Подсказки «как получить» (страница «Секреты» в правилах) ----
         tip("apples10", "Выберите тему «День», «Смена суток» или «Дождь» и щёлкайте по яблокам на деревьях по краям окна. Сорванные яблоки со временем вырастают снова.");
@@ -152,6 +164,14 @@ public class Achievements {
         tip("umbrella60", "Тема «Дождь»: двигайте курсор, это зонтик. Секунды идут, пока капли попадают в него.");
         tip("puddles30", "Тема «Дождь»: щёлкайте по лужам на лугу. Всплеск сопровождается звуком.");
         tip("thunder5", "Тема «Дождь»: щёлкните по тучам вверху экрана, и ударит молния.");
+        tip("cycle_day", "Выберите тему «Смена суток» и подождите: сутки идут 3 минуты. Время считается, пока тема включена.");
+        tip("sun10", "Тема «Смена суток»: днём щёлкайте по солнцу на небе, оно разбрасывает искры.");
+        tip("phases8", "Тема «Смена суток»: каждые сутки луна в новой фазе. Дождитесь всех восьми, от новолуния до старой луны.");
+        tip("skin_wear1", "Меню → Наряды: щёлкните по открытому наряду, и он будет надет.");
+        tip("skins1", "Наряды открываются за достижения: например, за все достижения одной темы. Смотрите раздел «Наряды».");
+        tip("skins6", "Открывайте наряды: за группы достижений, за победы и серии. Подсказки в разделе «Наряды».");
+        tip("skins12", "Двенадцать нарядов: нужны почти все темы и несколько побед. Подсказки в разделе «Наряды».");
+        tip("skinsAll", "Откройте все наряды, в том числе золотые и хрустальные.");
         for (int s = 0; s < 2; s++) {
             for (int level = 0; level < 3; level++) {
                 tip((s == 0 ? "win_g_" : "win_f_") + level, "Играть → Против компьютера: выберите «"
@@ -167,6 +187,9 @@ public class Achievements {
         secret("thunder5", "Тучи копят силу, а вы умеете их рассердить.");
         secret("spores10", "Грибы обидчивы: чем чаще трогать, тем щедрее чихают.");
         secret("draw1", "Иногда лучший результат: ни победа, ни поражение.");
+        secret("phases8", "Луна меняет облик с каждыми сутками.");
+        secret("skins12", "Гардероб любит тех, кто не скупится на подвиги.");
+        secret("skinsAll", "Собрать всё до последнего.");
         secret("puzzlesAll", "У каждой задачи есть решение. У каждой.");
     }
 
@@ -306,6 +329,44 @@ public class Achievements {
     }
 
     // Проверяем достижения, у которых изменился счётчик.
+    // Все ли достижения получены в данной группе.
+    public static boolean groupDone(String group) {
+        load();
+        boolean any = false;
+        for (Def d : ALL) {
+            if (d.group.equals(group)) {
+                any = true;
+                if (!unlocked.contains(d.id)) {
+                    return false;
+                }
+            }
+        }
+        return any;
+    }
+
+    // Все ли достижения получены, кроме одной группы.
+    public static boolean allDoneExcept(String group) {
+        load();
+        for (Def d : ALL) {
+            if (!d.group.equals(group) && !unlocked.contains(d.id)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static boolean isUnlockedId(String id) {
+        load();
+        return unlocked.contains(id);
+    }
+
+    // Всплывающее уведомление о новом наряде.
+    public static void notifySkin(String title) {
+        synchronized (pending) {
+            pending.add(new Def("__skin", "__skin", "Новый наряд: " + title, "Загляните в «Наряды» в главном меню", "", 1, false));
+        }
+    }
+
     private static void afterChange(String key) {
         for (Def d : ALL) {
             if (d.key.equals(key) && !unlocked.contains(d.id) && progress(d) >= d.target) {
@@ -317,6 +378,7 @@ public class Achievements {
             }
         }
         save();
+        Skins.refresh();        // новое достижение могло открыть наряд (а наряды сами считаются в достижениях)
     }
 
     // ---------- Файл ----------
@@ -413,7 +475,7 @@ public class Achievements {
         drawMedal(g, x + 12, y + 12, 50, true);
         g.setColor(new Color(0xF2C14E));
         g.setFont(head);
-        g.drawString("ДОСТИЖЕНИЕ ПОЛУЧЕНО", x + 72, y + 24);
+        g.drawString(toast.group.equals("__skin") ? "НОВЫЙ НАРЯД" : "ДОСТИЖЕНИЕ ПОЛУЧЕНО", x + 72, y + 24);
         g.setColor(Color.WHITE);
         g.setFont(title);
         g.drawString(fit(g, toast.title, boxW - 86), x + 72, y + 44);
