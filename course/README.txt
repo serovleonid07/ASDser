@@ -8,7 +8,7 @@
    в ней FoxAndGeese.exe. Из неё можно сделать ярлык на рабочий стол.
 3. Из исходников: java -cp out frontend.ui.Main (после сборки: mkdir out &&
    javac -encoding UTF-8 -d out $(find src -name "*.java"),
-   запускать из папки course: картинки лежат в src/исходники).
+   запускать из папки course: картинки лежат в src/sources).
 
 ЕСЛИ МЕНЯЛИ КОД: build.bat (Windows) или ./build.sh (Linux, macOS) заново собирают FoxAndGeese.jar.
 
@@ -22,7 +22,7 @@ src/frontend/effects/     эффекты тем и анимация (в том �
 src/frontend/themes/      тематические сцены: дождь, смена суток
 src/frontend/sound/       всё, что связано со звуком
 src/frontend/achievements/ достижения
-src/исходники/            курсор, фон, персонажи (и скины), звуки (фоновые и другие)
+src/sources/              cursor, background, characters (и skins), sounds (ambient и other)
 icon.ico            иконка для .exe
 FoxAndGeese.jar     готовая игра
 Play.bat            запуск двойным щелчком

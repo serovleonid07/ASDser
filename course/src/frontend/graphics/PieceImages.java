@@ -29,36 +29,36 @@ public class PieceImages {
     private BufferedImage gooseScaled = null;   // гусь уже нужного размера (кэш)
     private int scaledSize = -1;                // для какого размера сделан кэш
 
-    // Логическое имя файла (например "cursors/fox_link.png") -> путь внутри папки «исходники».
+    // Логическое имя файла (например "cursors/fox_link.png") -> путь внутри папки sources.
     static String resourcePath(String name) {
         if (name.startsWith("cursors/")) {
-            return "курсор/" + name.substring(8);
+            return "cursor/" + name.substring(8);
         }
         if (name.startsWith("background")) {
-            return "фон/" + name;
+            return "background/" + name;
         }
         if (name.startsWith("skins/")) {
-            return "персонажи/скины/" + name.substring(6);
+            return "characters/skins/" + name.substring(6);
         }
         if (name.startsWith("sounds/amb_")) {
-            return "звуки/фоновые/" + name.substring(7);
+            return "sounds/ambient/" + name.substring(7);
         }
         if (name.startsWith("sounds/")) {
-            return "звуки/другие/" + name.substring(7);
+            return "sounds/other/" + name.substring(7);
         }
-        return "персонажи/" + name;   // fox.png, goose.png, menu_picture.png
+        return "characters/" + name;   // fox.png, goose.png, menu_picture.png
     }
 
-    // Открывает файл из папки «исходники» для чтения. Сначала ищет в classpath (рядом с классами),
-    // потом в папке src/исходники (если запускаем из папки проекта). Если файла нет, возвращает null.
+    // Открывает файл из папки sources для чтения. Сначала ищет в classpath (рядом с классами),
+    // потом в папке src/sources (если запускаем из папки проекта). Если файла нет, возвращает null.
     public static InputStream openStream(String name) {
         try {
             String path = resourcePath(name);
-            InputStream stream = PieceImages.class.getResourceAsStream("/исходники/" + path);
+            InputStream stream = PieceImages.class.getResourceAsStream("/sources/" + path);
             if (stream != null) {
                 return stream;
             }
-            String[] folders = {"src/исходники/", "course/src/исходники/"};
+            String[] folders = {"src/sources/", "course/src/sources/"};
             for (String folder : folders) {
                 File file = new File(folder + path);
                 if (file.exists()) {
