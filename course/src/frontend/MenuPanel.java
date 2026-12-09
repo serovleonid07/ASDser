@@ -67,6 +67,7 @@ public class MenuPanel extends JPanel {
     private static final String PAGE_ACH = "achievements";
     private static final String PAGE_GUIDE = "guide";
     private static final String PAGE_VOLUME = "volume";
+    private static final String PAGE_SKINS = "skins";
     private static final String PAGE_PUZZLES = "puzzles";
     private static final String PAGE_TWO = "two";
 
@@ -98,6 +99,7 @@ public class MenuPanel extends JPanel {
     private final JPanel pages = new JPanel(cards);   // страницы меню лежат друг на друге
     private String currentPage = PAGE_MAIN;
     private final StatsPanel statsPanel = new StatsPanel(() -> showPage(PAGE_MAIN));   // страница статистики
+    private final SkinsPanel skinsPanel = new SkinsPanel(() -> showPage(PAGE_MAIN));
     private final VolumePanel volumePanel = new VolumePanel(() -> showPage(PAGE_MAIN));
     private final AchievementsPanel guidePanel = new AchievementsPanel(() -> showPage(PAGE_RULES), true);   // «Секреты»: подсказки к достижениям
     private final AchievementsPanel achPanel = new AchievementsPanel(() -> showPage(PAGE_MAIN));   // страница достижений
@@ -156,6 +158,7 @@ public class MenuPanel extends JPanel {
         pages.add(achPanel, PAGE_ACH);
         pages.add(guidePanel, PAGE_GUIDE);
         pages.add(volumePanel, PAGE_VOLUME);
+        pages.add(skinsPanel, PAGE_SKINS);
         pages.add(createPuzzlesPage(), PAGE_PUZZLES);
         pages.add(createTwoPlayersPage(), PAGE_TWO);
         card.add(pages, BorderLayout.CENTER);
@@ -242,6 +245,8 @@ public class MenuPanel extends JPanel {
                 achPanel.refresh();
             } else if (PAGE_GUIDE.equals(name)) {
                 guidePanel.refresh();
+            } else if (PAGE_SKINS.equals(name)) {
+                skinsPanel.refresh();
             } else if (PAGE_VOLUME.equals(name)) {
                 volumePanel.getFocusButton().requestFocusInWindow();
             } else if (PAGE_PUZZLES.equals(name)) {
@@ -288,6 +293,7 @@ public class MenuPanel extends JPanel {
         // Статистика и смена темы (день, вечер, зима): кнопки такой же ширины, как остальные.
         MenuStyle.Button stats = bigButton("Статистика", () -> showPage(PAGE_STATS));
         MenuStyle.Button achievements = bigButton("Достижения", () -> showPage(PAGE_ACH));
+        MenuStyle.Button skins = bigButton("Наряды", () -> showPage(PAGE_SKINS));
         MenuStyle.Button[] buttons = {mainFirstButton, stats, achievements, rules, exit};
         for (int i = 0; i < buttons.length; i++) {
             MenuStyle.Button b = buttons[i];
@@ -296,6 +302,26 @@ public class MenuPanel extends JPanel {
             if (i == 3) {
                 page.add(createThemeSelector());     // выбор темы стрелками или списком, перед «Правилами»
                 page.add(Box.createVerticalStrut(8));
+            }
+            if (b == achievements) {
+                // «Достижения» и «Наряды» делят одну строку.
+                b.setPreferredSize(new Dimension(187, 46));
+                b.setMaximumSize(new Dimension(187, 46));
+                skins.setPreferredSize(new Dimension(187, 46));
+                skins.setMaximumSize(new Dimension(187, 46));
+                installKeys(skins);
+                JPanel pair = new JPanel();
+                pair.setOpaque(false);
+                pair.setLayout(new BoxLayout(pair, BoxLayout.X_AXIS));
+                pair.add(b);
+                pair.add(Box.createHorizontalStrut(6));
+                pair.add(skins);
+                pair.setMaximumSize(new Dimension(380, 46));
+                pair.setAlignmentX(Component.CENTER_ALIGNMENT);
+                page.add(pair);
+                page.add(Box.createVerticalStrut(8));
+                installKeys(b);
+                continue;
             }
             page.add(b);
             page.add(Box.createVerticalStrut(8));

@@ -120,6 +120,61 @@ public class AchievementsPanel extends JPanel {
         });
     }
 
+    // Цвет раздела: фон карточки, рамка, цвета текста и полоски. Для «Смены суток» фон двухцветный.
+    private static final class Style {
+        final Color fill, fillDone, border, text, sub, bar, head;
+        final Color fill2;   // второй цвет градиента (может быть null)
+
+        Style(int fill, int fillDone, int border, int text, int sub, int bar, int head, int fill2) {
+            this.fill = new Color(fill);
+            this.fillDone = new Color(fillDone);
+            this.border = new Color(border);
+            this.text = new Color(text);
+            this.sub = new Color(sub);
+            this.bar = new Color(bar);
+            this.head = new Color(head);
+            this.fill2 = fill2 < 0 ? null : new Color(fill2);
+        }
+    }
+
+    private static Style style(String group) {
+        switch (group) {
+            case "Сад":
+                return new Style(0xEAF5E1, 0xD6EDC2, 0x8DBB74, 0x2F4A25, 0x4F6B43, 0x5FA04A, 0x4C8A3A, -1);
+            case "Живность":
+                return new Style(0xFBE8D2, 0xF8D6AE, 0xD9955A, 0x5A3514, 0x7A5330, 0xD9822B, 0xC06A1E, -1);
+            case "Зима":
+                return new Style(0xF7FBFF, 0xFFFFFF, 0xA9C9E3, 0x35506B, 0x5C7690, 0x7FB3DD, 0x5E92BD, -1);
+            case "Вечер":
+                return new Style(0x2B3157, 0x3A4175, 0x6F78B8, 0xF1EEFF, 0xB9BEE6, 0xF2D675, 0x4B518A, -1);
+            case "Смена суток":
+                return new Style(0xFFD9B0, 0xFFE3A8, 0x8A74A8, 0x2E2347, 0x4A3D63, 0xE29A4B, 0x8A6FA8, 0x9FA3DB);
+            case "Дождь":
+                return new Style(0xDDE6EC, 0xC9D8E2, 0x7C97AB, 0x2B3F4E, 0x4A6272, 0x4F86AD, 0x4F7893, -1);
+            case "Партии против компьютера":
+                return new Style(0xF2DCD3, 0xEBC8B8, 0xB26E5A, 0x4E2418, 0x74483A, 0xB5503A, 0x9A4632, -1);
+            case "Игра и задачи":
+                return new Style(0xEBE4F7, 0xDCD0F0, 0x9D8BC4, 0x3A2C5C, 0x5B4D80, 0x8467C4, 0x6E55A8, -1);
+            case "Наряды":
+                return new Style(0xFBE4EC, 0xFFE9C9, 0xD98BA6, 0x5A2438, 0x7C4458, 0xD9688C, 0xB84A70, -1);
+            default:
+                return new Style(0xFFFFFF, 0xFFF6D6, 0xCFC6B4, 0x3A2A10, 0x6B6256, 0x7DB06A, 0xC06A1E, -1);
+        }
+    }
+
+    private static void paintCardBack(Graphics2D g, Style st, boolean done, int y, int w, int h) {
+        RoundRectangle2D.Double r = new RoundRectangle2D.Double(4, y + 2, w - 12, h - 6, 16, 16);
+        if (st.fill2 != null) {
+            g.setPaint(new java.awt.GradientPaint(4, 0, done ? st.fillDone : st.fill, w - 8, 0, st.fill2));
+        } else {
+            g.setColor(done ? st.fillDone : st.fill);
+        }
+        g.fill(r);
+        g.setColor(done ? GOLD : st.border);
+        g.setStroke(new BasicStroke(done ? 2.2f : 1.5f));
+        g.draw(r);
+    }
+
     // Список: строки-заголовки разделов и строки-достижения, всё рисуем сами.
     private static class ListView extends JComponent {
         private final List<Object> rows = new ArrayList<>();   // String (раздел) или Achievements.Def
@@ -163,9 +218,9 @@ public class AchievementsPanel extends JPanel {
                 if (row instanceof String) {
                     if (y + HEAD_H >= g.getClipBounds().y && y <= g.getClipBounds().y + g.getClipBounds().height) {
                         g.setFont(MenuStyle.font(Font.BOLD, 15));
-                        g.setColor(MenuStyle.ORANGE_DOWN);
+                        g.setColor(style((String) row).head);
                         g.drawString((String) row, 8, y + 24);
-                        g.setColor(new Color(0xB9AE9C));
+                        g.setColor(style((String) row).head);
                         g.drawLine(8 + g.getFontMetrics().stringWidth((String) row) + 10, y + 19, w - 8, y + 19);
                     }
                     y += HEAD_H;
@@ -187,19 +242,16 @@ public class AchievementsPanel extends JPanel {
         private void paintGuideRow(Graphics2D g, Achievements.Def d, int y, int w) {
             boolean done = Achievements.isUnlocked(d);
             boolean secret = Achievements.isHidden(d) && !done;
-            g.setColor(done ? new Color(255, 246, 214, 235) : new Color(255, 255, 255, 190));
-            g.fill(new RoundRectangle2D.Double(4, y + 2, w - 12, rowH - 6, 16, 16));
-            g.setColor(done ? GOLD : new Color(0xCFC6B4));
-            g.setStroke(new BasicStroke(1.5f));
-            g.draw(new RoundRectangle2D.Double(4, y + 2, w - 12, rowH - 6, 16, 16));
+            Style st = style(d.group);
+            paintCardBack(g, st, done, y, w, rowH);
             Achievements.drawMedal(g, 14, y + 16, 40, done);
             int textX = 66;
             int textW = w - textX - 24;
             g.setFont(MenuStyle.font(Font.BOLD, 15));
-            g.setColor(secret ? new Color(0x8A7F6E) : MenuStyle.TEXT);
+            g.setColor(secret ? st.sub : st.text);
             g.drawString(fit(g, secret ? "Скрытое достижение" : d.title + (done ? "  ✓" : ""), textW), textX, y + 24);
             g.setFont(MenuStyle.font(secret ? Font.ITALIC : Font.PLAIN, 12));
-            g.setColor(new Color(0x6B6256));
+            g.setColor(st.sub);
             drawWrapped(g, secret ? "Подсказка: " + Achievements.hint(d) : Achievements.tip(d), textX, y + 41, textW, 3);
         }
 
@@ -207,25 +259,22 @@ public class AchievementsPanel extends JPanel {
             boolean done = Achievements.isUnlocked(d);
             boolean secret = Achievements.isHidden(d) && !done;
             int progress = Achievements.progress(d);
-            g.setColor(done ? new Color(255, 246, 214, 235) : new Color(255, 255, 255, 190));
-            g.fill(new RoundRectangle2D.Double(4, y + 2, w - 12, ROW_H - 6, 16, 16));
-            g.setColor(done ? GOLD : new Color(0xCFC6B4));
-            g.setStroke(new BasicStroke(1.5f));
-            g.draw(new RoundRectangle2D.Double(4, y + 2, w - 12, ROW_H - 6, 16, 16));
+            Style st = style(d.group);
+            paintCardBack(g, st, done, y, w, ROW_H);
             Achievements.drawMedal(g, 14, y + 9, 40, done);
 
             int textX = 66;
             int barW = 96;
             int textW = w - textX - barW - 30;
             g.setFont(MenuStyle.font(Font.BOLD, 15));
-            g.setColor(done ? MenuStyle.TEXT : new Color(0x6B6256));
+            g.setColor(done ? st.text : st.sub);
             g.drawString(fit(g, secret ? "???" : d.title, textW), textX, y + 25);
             g.setFont(MenuStyle.font(Font.PLAIN, 12));
-            g.setColor(new Color(0x6B6256));
+            g.setColor(st.sub);
             drawWrapped(g, secret ? "Скрытое достижение. Намёки ищите в правилах, в разделе «Секреты»." : d.desc, textX, y + 41, textW, 2);
             if (secret) {
                 g.setFont(MenuStyle.font(Font.BOLD, 12));
-                g.setColor(new Color(0x6B6256));
+                g.setColor(st.sub);
                 String q = "???";
                 g.drawString(q, w - barW - 20 + (barW - g.getFontMetrics().stringWidth(q)) / 2, y + 36);
                 return;
@@ -234,14 +283,14 @@ public class AchievementsPanel extends JPanel {
             // Полоска прогресса справа.
             int bx = w - barW - 20;
             int by = y + 30;
-            g.setColor(TRACK);
+            g.setColor(st.fill2 != null || st.text.getRed() > 200 ? new Color(0, 0, 0, 50) : TRACK);
             g.fill(new RoundRectangle2D.Double(bx, by, barW, 10, 10, 10));
             if (progress > 0) {
-                g.setColor(done ? GOLD : new Color(0x7DB06A));
+                g.setColor(done ? GOLD : st.bar);
                 g.fill(new RoundRectangle2D.Double(bx, by, Math.max(10, barW * (double) progress / d.target), 10, 10, 10));
             }
             g.setFont(MenuStyle.font(Font.BOLD, 12));
-            g.setColor(done ? new Color(0x9A6B0F) : new Color(0x6B6256));
+            g.setColor(done ? (st.text.getRed() > 200 ? GOLD : new Color(0x9A6B0F)) : st.sub);
             String label = done ? "Получено" : progress + " / " + d.target;
             FontMetrics fm = g.getFontMetrics();
             g.drawString(label, bx + (barW - fm.stringWidth(label)) / 2, by - 6);
