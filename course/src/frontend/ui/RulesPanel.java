@@ -129,40 +129,27 @@ public class RulesPanel {
 
     // Показывает правила в отдельном окне (из игры). parent нужен, чтобы окно появилось по центру.
     public static void showDialog(Component parent) {
-        Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent);
-        JDialog dialog = new JDialog(owner, "Правила игры", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+        JDialog[] holder = new JDialog[1];
         PieceImages images = new PieceImages();
-
         JPanel back = new JPanel(new BorderLayout());
-        back.setBackground(new Color(0xFBF6EA));
+        back.setOpaque(false);
         JScrollPane scroll = new JScrollPane(createContent(images));
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
         scroll.getVerticalScrollBar().setUnitIncrement(18);
         back.add(scroll, BorderLayout.CENTER);
-
         MenuStyle.Button close = new MenuStyle.Button("Закрыть");
         close.setPreferredSize(new Dimension(180, 46));
-        close.addActionListener(e -> dialog.dispose());
+        close.addActionListener(e -> holder[0].dispose());
+        GameDialog.installKeys(close);
         JPanel bottom = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 8));
         bottom.setOpaque(false);
         bottom.add(close);
         back.add(bottom, BorderLayout.SOUTH);
-
-        // Esc закрывает окно.
-        back.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "close");
-        back.getActionMap().put("close", new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                dialog.dispose();
-            }
-        });
-
-        dialog.setContentPane(back);
-        dialog.setSize(560, 640);
-        dialog.setLocationRelativeTo(parent);
-        dialog.getRootPane().setDefaultButton(close);
-        dialog.setVisible(true);
+        holder[0] = GameDialog.create(parent, null, back, 600, 680);
+        holder[0].getRootPane().setDefaultButton(close);
+        holder[0].setVisible(true);
     }
 
     // ---------- Маленькие помощники для сборки страницы ----------

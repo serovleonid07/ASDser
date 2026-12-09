@@ -9,6 +9,7 @@ import frontend.graphics.*;
 import frontend.sound.*;
 import frontend.themes.*;
 
+import java.awt.Color;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -76,7 +77,18 @@ public class Settings {
             eveningPhase = new java.util.Random().nextInt(8);     // каждый раз при выборе «Вечера» луна в случайной фазе
         }
         theme = value;
+        Color[] old = MenuStyle.applyTheme(value);
         save();
+        for (java.util.function.Consumer<Color[]> l : themeListeners) {
+            l.accept(old);
+        }
+    }
+
+    private static final java.util.List<java.util.function.Consumer<Color[]>> themeListeners = new java.util.ArrayList<>();
+
+    // Кто-то хочет знать о смене темы (получает прежнюю палитру меню, чтобы перекрасить надписи).
+    public static void addThemeListener(java.util.function.Consumer<Color[]> listener) {
+        themeListeners.add(listener);
     }
 
     // Фаза луны на теме «Вечер»: 0 новолуние, 1-3 растущая, 4 полнолуние, 5-7 старая (убывающая).
@@ -150,6 +162,19 @@ public class Settings {
     public static void setGooseSkin(String id) {
         load();
         gooseSkin = id;
+        save();
+    }
+
+    private static boolean hintsUnlimited = false;   // снять ограничение на число подсказок за партию
+
+    public static boolean isHintsUnlimited() {
+        load();
+        return hintsUnlimited;
+    }
+
+    public static void setHintsUnlimited(boolean value) {
+        load();
+        hintsUnlimited = value;
         save();
     }
 
@@ -293,6 +318,7 @@ public class Settings {
             String line12 = reader.readLine();   // строки 12-14: громкость
             String line13 = reader.readLine();
             String line14 = reader.readLine();
+            String line15 = reader.readLine();   // строка 15: подсказки без ограничений
             int newTheme = Integer.parseInt(line1.trim());
             String[] parts = line2.trim().split(" ");
             int[][] newStats = new int[LEVELS][3];
@@ -327,11 +353,13 @@ public class Settings {
             masterVolume = parseVolume(line12, 80);
             sfxVolume = parseVolume(line13, 100);
             ambientVolume = parseVolume(line14, 70);
+            hintsUnlimited = line15 != null && line15.trim().equals("1");
             humanStats[0] = newHuman[0];
             humanStats[1] = newHuman[1];
             humanStats[2] = newHuman[2];
             if (newTheme >= 0 && newTheme < THEME_NAMES.length) {
                 theme = newTheme;
+                MenuStyle.applyTheme(theme);
             }
             for (int level = 0; level < LEVELS; level++) {
                 stats[level] = newStats[level];
@@ -364,6 +392,7 @@ public class Settings {
             text.append(masterVolume).append("\n");
             text.append(sfxVolume).append("\n");
             text.append(ambientVolume).append("\n");
+            text.append(hintsUnlimited ? 1 : 0).append("\n");
             writer.write(text.toString());
         } catch (IOException e) {
             // не страшно

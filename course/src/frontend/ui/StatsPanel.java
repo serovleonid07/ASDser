@@ -301,7 +301,7 @@ public class StatsPanel extends JPanel {
                 }
                 g.setClip(oldClip);
             }
-            g.setColor(new Color(0xB9AE9C));
+            g.setColor(MenuStyle.BORDER);
             g.setStroke(new BasicStroke(1.2f));
             g.draw(shape);
         }

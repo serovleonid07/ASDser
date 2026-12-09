@@ -65,21 +65,20 @@ public class VolumePanel extends JPanel {
     }
 
     // Окно из меню игры.
-    public static void showDialog(JFrame owner) {
-        JDialog dialog = new JDialog(owner, "Громкость", true);
+    public static void showDialog(java.awt.Component owner) {
         JPanel content = new JPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBackground(new Color(0xF4EEDF));
-        content.setBorder(javax.swing.BorderFactory.createEmptyBorder(14, 18, 14, 18));
+        content.setOpaque(false);
         content.add(createSliders());
         content.add(Box.createVerticalStrut(10));
         MenuStyle.Button close = new MenuStyle.Button("Готово");
         close.setPreferredSize(new Dimension(380, 42));
         close.setMaximumSize(new Dimension(380, 42));
         close.setAlignmentX(Component.CENTER_ALIGNMENT);
-        close.addActionListener(e -> dialog.dispose());
+        GameDialog.installKeys(close);
         content.add(close);
-        dialog.setContentPane(content);
+        javax.swing.JDialog dialog = GameDialog.create(owner, "Громкость", content, 0, 0);
+        close.addActionListener(e -> dialog.dispose());
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);

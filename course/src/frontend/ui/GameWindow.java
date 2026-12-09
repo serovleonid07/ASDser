@@ -22,7 +22,7 @@ import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
+import javax.swing.JDialog;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
@@ -41,7 +41,9 @@ public class GameWindow extends JFrame {
     private final GameController controller = new GameController();
     private final CursorSet cursors = new CursorSet();   // курсоры лисы и гуся
     private final BoardPanel boardPanel;
-    private final JLabel statusLabel = new JLabel();
+    private GamePanel gamePanel;
+    private int hintsUsed = 0;                  // сколько подсказок уже взято в этой партии
+    private static final int HINTS_PER_GAME = 3;
     private final Timer computerTimer;          // таймер: даёт окну перерисоваться перед ходом компьютера
     private int depth = DEPTH_MEDIUM;           // выбранный уровень сложности
     private int puzzleIndex = -1;               // номер текущей задачи (-1: идёт обычная партия)
@@ -62,9 +64,6 @@ public class GameWindow extends JFrame {
     private final CardLayout rootCards = new CardLayout();
     private final JPanel root = new JPanel(rootCards);
     private final MenuPanel menuPanel;
-    private StatsPanel statsPanel;              // страница статистики внутри игры
-    private final JMenuBar menuBar;             // меню окна (показываем только во время игры)
-    private final JRadioButtonMenuItem[] levelItems = new JRadioButtonMenuItem[3];
     private boolean lastGeeseHuman = true;      // с какими настройками началась последняя партия
     private boolean lastFoxHuman = false;
 
@@ -78,17 +77,89 @@ public class GameWindow extends JFrame {
             setIconImage(icon);
         }
 
-        // Карточка «игра»: поле и строка состояния.
+        // Карточка «игра»: поле на весь экран, поверх него прозрачные панели.
         boardPanel = new BoardPanel(controller, cursors, this::afterChange);
-        JPanel gamePanel = new JPanel(new BorderLayout());
-        gamePanel.add(boardPanel, BorderLayout.CENTER);
-        statusLabel.setFont(statusLabel.getFont().deriveFont(Font.PLAIN, 14f));
-        statusLabel.setBorder(new EmptyBorder(8, 12, 8, 12));
-        JPanel south = new JPanel(new BorderLayout());     // внизу: полоска времени и строка состояния
+        boardPanel.setHintHandler(this::hint);
         turnBar.setVisible(false);
-        south.add(turnBar, BorderLayout.NORTH);
-        south.add(statusLabel, BorderLayout.CENTER);
-        gamePanel.add(south, BorderLayout.SOUTH);
+        gamePanel = new GamePanel(boardPanel, turnBar, new GamePanel.Actions() {
+            @Override
+            public void newGame(boolean geeseHuman, boolean foxHuman) {
+                startNewGame(geeseHuman, foxHuman);
+            }
+
+            @Override
+            public void setLevel(int value) {
+                depth = value;
+                controller.setDepth(value);
+            }
+
+            @Override
+            public int getLevel() {
+                return depth;
+            }
+
+            @Override
+            public boolean isPuzzle() {
+                return puzzleIndex >= 0;
+            }
+
+            @Override
+            public void restartPuzzle() {
+                GameWindow.this.restartPuzzle();
+            }
+
+            @Override
+            public void puzzleList() {
+                showPuzzleList();
+            }
+
+            @Override
+            public void undo() {
+                GameWindow.this.undo();
+            }
+
+            @Override
+            public boolean canUndo() {
+                return controller.canUndo() && !computerTimer.isRunning();
+            }
+
+            @Override
+            public void hint() {
+                GameWindow.this.hint();
+            }
+
+            @Override
+            public int hintsLeft() {
+                return Settings.isHintsUnlimited() ? -1 : Math.max(0, HINTS_PER_GAME - hintsUsed);
+            }
+
+            @Override
+            public void info() {
+                showInfo(0);
+            }
+
+            @Override
+            public void volume() {
+                VolumePanel.showDialog(GameWindow.this);
+            }
+
+            @Override
+            public void toggleScreen() {
+                Settings.setFullscreen(!Settings.isFullscreen());
+                applyScreenMode();
+            }
+
+            @Override
+            public void mainMenu() {
+                showMenu();
+            }
+
+            @Override
+            public void exitGame() {
+                System.exit(0);
+            }
+        });
+        bindGameKeys();
 
         // Карточка «меню».
         menuPanel = new MenuPanel(new MenuPanel.Listener() {
@@ -121,13 +192,12 @@ public class GameWindow extends JFrame {
 
         root.add(menuPanel, "menu");
         root.add(gamePanel, "game");
-        root.add(createStatsScreen(), "stats");
         setContentPane(root);
 
         computerTimer = new Timer(300, e -> computerStep());
         computerTimer.setRepeats(false);
 
-        menuBar = createMenu();
+        Settings.addThemeListener(old -> MenuStyle.retint(root, old));
         pack();
         setLocationRelativeTo(null);
         applyScreenMode();       // по умолчанию полный экран, в настройках можно переключить на окно
@@ -156,92 +226,41 @@ public class GameWindow extends JFrame {
         }
     }
 
-    // ---------- Меню ----------
-    private JMenuBar createMenu() {
+    // Горячие клавиши игры (меню окна больше нет, всё в выезжающей панели).
+    private void bindGameKeys() {
         int ctrl = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-        JMenuBar bar = new JMenuBar();
-
-        JMenu game = new JMenu("Игра");
-        game.add(menuItem("Новая игра: я за гусей", KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), () -> startNewGame(true, false)));
-        game.add(menuItem("Новая игра: я за лису", KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0), () -> startNewGame(false, true)));
-        game.add(menuItem("Новая игра: два игрока", KeyStroke.getKeyStroke(KeyEvent.VK_F4, 0), () -> startNewGame(true, true)));
-        game.addSeparator();
-        game.add(menuItem("Задача заново", KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), this::restartPuzzle));
-        game.add(menuItem("Список задач", null, this::showPuzzleList));
-        game.addSeparator();
-        game.add(menuItem("Подсказка", KeyStroke.getKeyStroke(KeyEvent.VK_H, 0), boardPanel::showHint));
-        game.add(menuItem("Отменить ход", KeyStroke.getKeyStroke(KeyEvent.VK_Z, ctrl), this::undo));
-        game.addSeparator();
-        game.add(menuItem("Статистика", null, this::showStats));
-        game.add(menuItem("В главное меню", KeyStroke.getKeyStroke(KeyEvent.VK_M, ctrl), this::showMenu));
-        game.add(menuItem("Выход", null, () -> System.exit(0)));
-        bar.add(game);
-
-        JMenu level = new JMenu("Сложность");
-        ButtonGroup group = new ButtonGroup();
-        String[] names = {"Лёгкая", "Средняя", "Сложная"};
-        for (int i = 0; i < 3; i++) {
-            levelItems[i] = levelItem(names[i], DEPTHS[i], group);
-            level.add(levelItems[i]);
-        }
-        bar.add(level);
-
-        JMenu theme = new JMenu("Тема");
-        ButtonGroup themeGroup = new ButtonGroup();
-        for (int i = 0; i < Settings.THEME_NAMES.length; i++) {
-            final int index = i;
-            JRadioButtonMenuItem item = new JRadioButtonMenuItem(Settings.THEME_NAMES[i], i == Settings.getTheme());
-            item.addActionListener(e -> {
-                Settings.setTheme(index);
-                repaint();
-            });
-            themeGroup.add(item);
-            theme.add(item);
-        }
-        theme.addSeparator();
-        javax.swing.JCheckBoxMenuItem effectsItem = new javax.swing.JCheckBoxMenuItem("Эффекты", Settings.isEffects());
-        effectsItem.addActionListener(e -> {
-            Settings.setEffects(effectsItem.isSelected());
-            repaint();
-        });
-        theme.add(effectsItem);
-        javax.swing.JMenuItem volumeItem = new javax.swing.JMenuItem("Громкость…");
-        volumeItem.addActionListener(e -> VolumePanel.showDialog(this));
-        theme.add(volumeItem);
-        javax.swing.JCheckBoxMenuItem fullItem = new javax.swing.JCheckBoxMenuItem("Полный экран", Settings.isFullscreen());
-        fullItem.addActionListener(e -> {
-            Settings.setFullscreen(fullItem.isSelected());
-            applyScreenMode();
-        });
-        theme.add(fullItem);
-        bar.add(theme);
-
-        JMenu help = new JMenu("Справка");
-        help.add(menuItem("Правила игры", KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0), this::showRules));
-        help.add(menuItem("Управление", null, this::showControls));
-        bar.add(help);
-        return bar;
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_Z, ctrl), this::undo);
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_M, ctrl), this::showMenu);
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_F2, 0), () -> startNewGame(true, false));
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0), () -> startNewGame(false, true));
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_F4, 0), () -> startNewGame(true, true));
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), this::restartPuzzle);
+        bindKey(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0), () -> showInfo(0));
     }
 
-    // Создаёт пункт меню с действием.
-    private JMenuItem menuItem(String text, KeyStroke key, Runnable action) {
-        JMenuItem item = new JMenuItem(text);
-        if (key != null) {
-            item.setAccelerator(key);
-        }
-        item.addActionListener(e -> action.run());
-        return item;
+    private void bindKey(KeyStroke key, Runnable action) {
+        String name = "game" + key;
+        gamePanel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(key, name);
+        gamePanel.getActionMap().put(name, new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                action.run();
+            }
+        });
     }
 
-    // Создаёт переключатель уровня сложности.
-    private JRadioButtonMenuItem levelItem(String text, int value, ButtonGroup group) {
-        JRadioButtonMenuItem item = new JRadioButtonMenuItem(text, value == depth);
-        item.addActionListener(e -> {
-            depth = value;
-            controller.setDepth(value);
-        });
-        group.add(item);
-        return item;
+    // Подсказка: считаем только те, что реально показаны.
+    private void hint() {
+        if (controller.isGameOver() || !controller.isHumanTurn()) {
+            return;
+        }
+        if (!Settings.isHintsUnlimited() && hintsUsed >= HINTS_PER_GAME) {
+            return;
+        }
+        if (boardPanel.showHint() && !Settings.isHintsUnlimited()) {
+            hintsUsed++;
+        }
+        gamePanel.refreshButtons();
     }
 
     // ---------- Игровые действия ----------
@@ -257,6 +276,7 @@ public class GameWindow extends JFrame {
         pausedLeft = -1;
         timedOut = false;
         showGame();
+        hintsUsed = 0;
         controller.newGame(geeseHuman, foxHuman, depth);
         boardPanel.stopAnimation();
         boardPanel.clearSelection();
@@ -270,9 +290,6 @@ public class GameWindow extends JFrame {
     private void startFromMenu(boolean geeseHuman, boolean foxHuman, int chosenDepth) {
         depth = chosenDepth;
         controller.setDepth(chosenDepth);
-        for (int i = 0; i < 3; i++) {
-            levelItems[i].setSelected(DEPTHS[i] == chosenDepth);   // галочка в меню «Сложность»
-        }
         startNewGame(geeseHuman, foxHuman);
     }
 
@@ -290,6 +307,7 @@ public class GameWindow extends JFrame {
         pausedLeft = -1;
         timedOut = false;
         showGame();
+        hintsUsed = 0;
         controller.newPuzzle(puzzle, PUZZLE_DEPTH);
         boardPanel.stopAnimation();
         boardPanel.clearSelection();
@@ -325,8 +343,7 @@ public class GameWindow extends JFrame {
             message = "Не получилось. Цель: " + controller.getPuzzle().goalText() + ".";
             options = new String[]{"Попробовать снова", "К списку задач"};
         }
-        int choice = JOptionPane.showOptionDialog(this, message, solved ? "Отлично!" : "Задача не решена",
-                JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
+        int choice = GameDialog.choose(this, solved ? "Отлично!" : "Задача не решена", message, options);
         if (choice < 0) {
             return;     // окно закрыли крестиком: остаёмся на доске
         }
@@ -344,7 +361,7 @@ public class GameWindow extends JFrame {
     // Вызывается после каждого изменения: включает таймер, если ход перешёл к другому игроку.
     private void updateTurnTimer() {
         boolean timed = turnSeconds > 0 && puzzleIndex < 0 && lastGeeseHuman && lastFoxHuman;
-        turnBar.setVisible(timed);
+        gamePanel.setTimerVisible(timed);
         if (!timed || controller.isGameOver()) {
             turnTimer.stop();
             return;
@@ -400,7 +417,6 @@ public class GameWindow extends JFrame {
         computerTimer.stop();
         turnTimer.stop();
         pausedLeft = -1;
-        setJMenuBar(null);
         setCursor(Cursor.getDefaultCursor());
         rootCards.show(root, "menu");
         menuPanel.reset();
@@ -410,72 +426,75 @@ public class GameWindow extends JFrame {
 
     // Показывает игру (поле и меню окна).
     private void showGame() {
-        if (getJMenuBar() == null) {
-            setJMenuBar(menuBar);
-        }
         rootCards.show(root, "game");
+        gamePanel.closeMenu();
         getRootPane().revalidate();
         boardPanel.requestFocusInWindow();
     }
 
-    // Страница статистики поверх игры: фон, карточка и сама статистика. Партия при этом остаётся как была.
-    private JComponent createStatsScreen() {
-        statsPanel = new StatsPanel(this::closeStats);
-        JPanel screen = new JPanel(new java.awt.GridBagLayout()) {
-            private final BackgroundImage background = new BackgroundImage();
-
-            @Override
-            protected void paintComponent(java.awt.Graphics g) {
-                super.paintComponent(g);
-                BufferedImage image = background.get(getWidth(), getHeight());
-                if (image != null) {
-                    g.drawImage(image, (getWidth() - image.getWidth()) / 2, (getHeight() - image.getHeight()) / 2, null);
-                }
-            }
-        };
-        JPanel card = new JPanel(new BorderLayout()) {
-            @Override
-            protected void paintComponent(java.awt.Graphics g0) {
-                java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
-                g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(MenuStyle.CARD);
-                g.fillRoundRect(0, 0, getWidth(), getHeight(), 30, 30);
-                g.setColor(new java.awt.Color(0xB9AE9C));
-                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 30, 30);
-                g.dispose();
-            }
-        };
-        card.setOpaque(false);
-        card.setBorder(new EmptyBorder(14, 18, 14, 18));
-        card.setPreferredSize(new java.awt.Dimension(580, 560));
-        card.add(statsPanel, BorderLayout.CENTER);
-        screen.add(card);
-        // Esc тоже закрывает статистику.
-        screen.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "closeStats");
-        screen.getActionMap().put("closeStats", new javax.swing.AbstractAction() {
-            @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
-                closeStats();
-            }
-        });
-        return screen;
-    }
-
-    // Показывает статистику. Компьютер на это время не ходит.
-    private void showStats() {
+    // Окно «Справка и статистика»: вкладки правила, управление и статистика. Партия на это время стоит.
+    private void showInfo(int tab) {
         computerTimer.stop();
         pauseTurnTimer();
-        rootCards.show(root, "stats");
-        statsPanel.refresh();
-    }
+        gamePanel.closeMenu();
+        PieceImages images = new PieceImages();
+        java.awt.CardLayout cards = new java.awt.CardLayout();
+        JPanel pages = new JPanel(cards);
+        pages.setOpaque(false);
+        javax.swing.JScrollPane rules = new javax.swing.JScrollPane(RulesPanel.createContent(images));
+        rules.setBorder(null);
+        rules.setOpaque(false);
+        rules.getViewport().setOpaque(false);
+        rules.getVerticalScrollBar().setUnitIncrement(18);
+        pages.add(rules, "rules");
+        javax.swing.JTextArea controls = new javax.swing.JTextArea(CONTROLS_TEXT);
+        controls.setEditable(false);
+        controls.setOpaque(false);
+        controls.setFont(MenuStyle.font(Font.PLAIN, 16));
+        controls.setForeground(MenuStyle.TEXT);
+        controls.setBorder(new EmptyBorder(14, 22, 14, 22));
+        pages.add(controls, "controls");
+        JDialog[] holder = new JDialog[1];
+        StatsPanel stats = new StatsPanel(() -> holder[0].dispose());
+        pages.add(stats, "stats");
 
-    // Возвращает из статистики в игру.
-    private void closeStats() {
+        String[] names = {"Правила", "Управление", "Статистика"};
+        String[] keys = {"rules", "controls", "stats"};
+        JPanel tabs = new JPanel(new java.awt.GridLayout(1, 3, 6, 0));
+        tabs.setOpaque(false);
+        javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
+        for (int i = 0; i < 3; i++) {
+            final int index = i;
+            MenuStyle.Toggle t = new MenuStyle.Toggle(names[i], null);
+            t.setFont(MenuStyle.font(Font.BOLD, 15));
+            t.setPreferredSize(new java.awt.Dimension(150, 40));
+            t.addActionListener(e -> {
+                cards.show(pages, keys[index]);
+                if (index == 2) {
+                    stats.refresh();
+                }
+            });
+            GameDialog.installKeys(t);
+            group.add(t);
+            tabs.add(t);
+            if (i == tab) {
+                t.setSelected(true);
+            }
+        }
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.setOpaque(false);
+        content.add(tabs, BorderLayout.NORTH);
+        content.add(pages, BorderLayout.CENTER);
+        cards.show(pages, keys[tab]);
+        if (tab == 2) {
+            stats.refresh();
+        }
+        holder[0] = GameDialog.create(this, "Справка и статистика", content, 640, 700);
+        holder[0].setVisible(true);
         resumeTurnTimer();
-        rootCards.show(root, "game");
         boardPanel.requestFocusInWindow();
-        if (controller.isComputerTurn()) {
-            computerTimer.restart();   // вернулись: компьютер продолжает свой ход
+        if (controller.isComputerTurn() && !controller.isGameOver()) {
+            computerTimer.restart();
         }
     }
 
@@ -496,6 +515,7 @@ public class GameWindow extends JFrame {
     private void afterChange() {
         updateTurnTimer();
         updateStatus();
+        gamePanel.refreshButtons();
         updateCursor();
         if (controller.isComputerTurn()) {
             computerTimer.restart();
@@ -519,8 +539,7 @@ public class GameWindow extends JFrame {
             return;
         }
         String[] options = {"Играть снова", "В главное меню"};
-        int choice = JOptionPane.showOptionDialog(this, resultText(), "Игра окончена",
-                JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
+        int choice = GameDialog.choose(this, "Игра окончена", resultText(), options);
         if (choice == 0) {
             startNewGame(lastGeeseHuman, lastFoxHuman);
         } else if (choice == 1) {
@@ -593,52 +612,41 @@ public class GameWindow extends JFrame {
 
     // ---------- Тексты ----------
 
-    // Обновляет строку состояния.
+    // Обновляет сведения о партии (панель справа).
     private void updateStatus() {
         if (controller.isPuzzle()) {
             updatePuzzleStatus();
             return;
         }
         GameState state = controller.getState();
-        String text;
+        String head;
         if (controller.isGameOver()) {
-            text = resultText();
+            head = resultText();
         } else if (controller.needFoxPlacement()) {
-            text = controller.isHumanTurn()
-                    ? "Поставьте лису на свободную клетку"
-                    : "Компьютер ставит лису...";
+            head = controller.isHumanTurn() ? "Поставьте лису на свободную клетку" : "Компьютер ставит лису...";
         } else {
             boolean foxTurn = state.getCurrentPlayer() == GameRules.PLAYER_FOX;
-            String who = foxTurn ? "Ход лисы" : "Ход гусей";
-            text = who + (controller.isHumanTurn() ? "" : " (компьютер думает...)");
+            head = (foxTurn ? "Ход лисы" : "Ход гусей") + (controller.isHumanTurn() ? "" : " (компьютер думает...)");
         }
-        text += "  |  Гусей: " + state.getGeeseCount() + " из " + GameRules.GEESE_AT_START
-                + "  |  Ходов: " + controller.getMoveCount();
-        if (controller.getLastMove() != null) {
-            text += "  |  Последний: " + controller.getLastMove();
-        }
-        statusLabel.setText(text);
+        String last = controller.getLastMove() != null ? "Последний ход: " + controller.getLastMove() : "";
+        gamePanel.setInfo(head, "Гусей: " + state.getGeeseCount() + " из " + GameRules.GEESE_AT_START,
+                "Ходов: " + controller.getMoveCount(), last);
     }
 
-    // Строка состояния в режиме задач.
+    // Сведения в режиме задач.
     private void updatePuzzleStatus() {
         Puzzle puzzle = controller.getPuzzle();
-        String text = "Задача " + (puzzleIndex + 1) + " из " + PuzzleBook.count() + ": " + puzzle.goalText();
+        String head = "Задача " + (puzzleIndex + 1) + " из " + PuzzleBook.count();
         int outcome = controller.getPuzzleOutcome();
         if (outcome == GameController.PUZZLE_SOLVED) {
-            text = "Задача " + (puzzleIndex + 1) + " решена!";
+            gamePanel.setInfo("Задача " + (puzzleIndex + 1) + " решена!", puzzle.goalText());
         } else if (outcome == GameController.PUZZLE_FAILED) {
-            text += "  |  Не получилось (F5: заново)";
+            gamePanel.setInfo(head, puzzle.goalText(), "Не получилось (F5: заново)");
         } else {
-            if (!puzzle.geeseHuman) {
-                text += "  |  Съедено: " + controller.getPuzzleCaptures() + " из " + puzzle.captureGoal;
-            }
-            text += "  |  Осталось ходов: " + controller.getPuzzleMovesLeft();
-            if (controller.isComputerTurn()) {
-                text += "  (соперник думает...)";
-            }
+            String eaten = puzzle.geeseHuman ? "" : "Съедено: " + controller.getPuzzleCaptures() + " из " + puzzle.captureGoal;
+            gamePanel.setInfo(head, puzzle.goalText(), eaten, "Осталось ходов: " + controller.getPuzzleMovesLeft()
+                    + (controller.isComputerTurn() ? " (соперник думает...)" : ""));
         }
-        statusLabel.setText(text);
     }
 
     // Текст о результате партии.
@@ -656,28 +664,16 @@ public class GameWindow extends JFrame {
         return "Ничья (достигнут предел в " + GameRules.MAX_MOVES + " ходов).";
     }
 
-    // Окно с подробными правилами игры (тот же текст, что и в стартовом меню).
-    private void showRules() {
-        pauseTurnTimer();
-        RulesPanel.showDialog(this);
-        resumeTurnTimer();
-    }
-
-    // Окно с описанием управления.
-    private void showControls() {
-        String text = "Мышь: щёлкните по своей фишке, затем по зелёной точке (шаг)\n"
-                + "или красному кольцу (прыжок со взятием).\n\n"
-                + "Клавиатура:\n"
-                + "  стрелки — двигать синий курсор по полю\n"
-                + "  Enter или пробел — выбрать фишку / сделать ход\n"
-                + "  H — подсказка (компьютер советует ход)\n"
-                + "  Esc — снять выбор\n"
-                + "  Ctrl+Z — отменить ход\n"
-                + "  F2 / F3 / F4 — новая игра (за гусей / за лису / два игрока)\n"
-                + "  F5 — начать задачу заново\n"
-                + "  F1 — правила";
-        pauseTurnTimer();
-        JOptionPane.showMessageDialog(this, text, "Управление", JOptionPane.INFORMATION_MESSAGE);
-        resumeTurnTimer();
-    }
+    private static final String CONTROLS_TEXT = "Мышь: щёлкните по своей фишке, затем по зелёной точке (шаг)\n"
+            + "или красному кольцу (прыжок со взятием).\n\n"
+            + "Клавиатура:\n"
+            + "  стрелки — двигать синий курсор по полю\n"
+            + "  Enter или пробел — выбрать фишку / сделать ход\n"
+            + "  H — подсказка (компьютер советует ход)\n"
+            + "  Esc — снять выбор / закрыть панель\n"
+            + "  F10 — открыть меню (три палочки)\n"
+            + "  Ctrl+Z — отменить ход\n"
+            + "  F2 / F3 / F4 — новая игра (за гусей / за лису / два игрока)\n"
+            + "  F5 — начать задачу заново\n"
+            + "  F1 — справка";
 }

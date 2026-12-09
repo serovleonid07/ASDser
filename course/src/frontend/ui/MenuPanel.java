@@ -147,7 +147,7 @@ public class MenuPanel extends JPanel {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setColor(MenuStyle.CARD);
                 g.fillRoundRect(0, 0, getWidth(), getHeight(), 30, 30);
-                g.setColor(new Color(0xB9AE9C));
+                g.setColor(MenuStyle.BORDER);
                 g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 30, 30);
                 g.dispose();
             }

@@ -235,7 +235,7 @@ public class BoardPanel extends JPanel {
         bindKey(KeyEvent.VK_RIGHT, () -> moveCursor(0, 1));
         bindKey(KeyEvent.VK_ENTER, () -> activateCell(cursorRow, cursorCol));
         bindKey(KeyEvent.VK_SPACE, () -> activateCell(cursorRow, cursorCol));
-        bindKey(KeyEvent.VK_H, this::showHint);
+        bindKey(KeyEvent.VK_H, () -> hintHandler.run());
         bindKey(KeyEvent.VK_ESCAPE, () -> {
             clearSelection();
             repaint();
@@ -336,9 +336,9 @@ public class BoardPanel extends JPanel {
     // ---------- Подсказка ----------
 
     // Показывает подсказку: считает лучший ход (или клетку для лисы) и рисует его на поле.
-    public void showHint() {
+    public boolean showHint() {
         if (!controller.isHumanTurn()) {
-            return;
+            return false;
         }
         clearSelection();
         if (controller.needFoxPlacement()) {
@@ -351,6 +351,14 @@ public class BoardPanel extends JPanel {
             hintMove = controller.getHintMove();
         }
         repaint();
+        return true;
+    }
+
+    private Runnable hintHandler = this::showHint;
+
+    // Кто обрабатывает клавишу H (окно считает лимит подсказок).
+    public void setHintHandler(Runnable handler) {
+        hintHandler = handler;
     }
 
     // Рисует подсказку: кольцо на фишке и стрелка к клетке, куда стоит пойти.
@@ -468,7 +476,7 @@ public class BoardPanel extends JPanel {
                 }
             }
         }
-        g.setColor(COLOR_PLATE);
+        g.setColor(plateColor());
         g.fill(plate);
     }
 
@@ -486,7 +494,7 @@ public class BoardPanel extends JPanel {
 
     // Рисует линии поля: горизонтали, вертикали и диагонали между соседними клетками.
     private void drawGridLines(Graphics2D g, Board board) {
-        g.setColor(COLOR_LINE);
+        g.setColor(lineColor());
         g.setStroke(new BasicStroke(2f));
         for (int row = 0; row < GameRules.BOARD_SIZE; row++) {
             for (int col = 0; col < GameRules.BOARD_SIZE; col++) {
@@ -509,7 +517,7 @@ public class BoardPanel extends JPanel {
 
     // Рисует маленькие точки-узлы в пустых клетках.
     private void drawPoints(Graphics2D g, Board board, int cell) {
-        g.setColor(COLOR_LINE);
+        g.setColor(lineColor());
         int r = Math.max(3, cell / 14);
         for (int row = 0; row < GameRules.BOARD_SIZE; row++) {
             for (int col = 0; col < GameRules.BOARD_SIZE; col++) {
@@ -643,12 +651,83 @@ public class BoardPanel extends JPanel {
         }
     }
 
-    // Рисует одну подпись на светлой плашке, чтобы её было видно на любом фоне.
+    // Цвета поля по темам: подложка под клетками и линии.
+    private static Color plateColor() {
+        switch (Settings.getTheme()) {
+            case Settings.THEME_EVENING: return new Color(205, 208, 238, 105);
+            case Settings.THEME_WINTER: return new Color(238, 246, 255, 125);
+            case Settings.THEME_CYCLE: return new Color(246, 228, 232, 105);
+            case Settings.THEME_RAIN: return new Color(215, 229, 237, 115);
+            default: return COLOR_PLATE;
+        }
+    }
+
+    private static Color lineColor() {
+        switch (Settings.getTheme()) {
+            case Settings.THEME_EVENING: return new Color(0x454A82);
+            case Settings.THEME_WINTER: return new Color(0x587A96);
+            case Settings.THEME_CYCLE: return new Color(0x6A5478);
+            case Settings.THEME_RAIN: return new Color(0x44606F);
+            default: return COLOR_LINE;
+        }
+    }
+
+    // Подпись на плашке в стиле темы: днём деревянная дощечка, вечером тёмная со звёздным краем,
+    // зимой заснеженная, в «Смене суток» двухцветная, в дождь сланцевая.
     private void drawLabel(Graphics2D g, FontMetrics fm, String text, int x, int y) {
         int width = fm.stringWidth(text);
-        g.setColor(COLOR_LABEL_BACK);
-        g.fillRoundRect(x - 5, y - fm.getAscent() - 1, width + 10, fm.getHeight() + 2, 10, 10);
-        g.setColor(new Color(0x5B5246));
+        int bx = x - 7;
+        int by = y - fm.getAscent() - 2;
+        int bw = width + 14;
+        int bh = fm.getHeight() + 4;
+        java.awt.geom.RoundRectangle2D.Double shape = new java.awt.geom.RoundRectangle2D.Double(bx, by, bw, bh, 12, 12);
+        Color top, bottom, border, ink;
+        int theme = Settings.getTheme();
+        switch (theme) {
+            case Settings.THEME_EVENING:
+                top = new Color(0x3A4175); bottom = new Color(0x242A52); border = new Color(0xF2D675); ink = new Color(0xF6EDBE);
+                break;
+            case Settings.THEME_WINTER:
+                top = new Color(0xFFFFFF); bottom = new Color(0xD8E8F6); border = new Color(0x8FB3D2); ink = new Color(0x2F4B66);
+                break;
+            case Settings.THEME_CYCLE:
+                top = new Color(0xFFD9B0); bottom = new Color(0x9FA3DB); border = new Color(0x7E6A9E); ink = new Color(0x2E2347);
+                break;
+            case Settings.THEME_RAIN:
+                top = new Color(0x7F9CB0); bottom = new Color(0x587789); border = new Color(0x3B5566); ink = new Color(0xEEF5F9);
+                break;
+            default:
+                top = new Color(0xD3A468); bottom = new Color(0xA97A44); border = new Color(0x7A5429); ink = new Color(0xFFF4D8);
+        }
+        g.setPaint(new java.awt.GradientPaint(bx, by, top, theme == Settings.THEME_CYCLE ? bx + bw : bx, theme == Settings.THEME_CYCLE ? by : by + bh, bottom));
+        g.fill(shape);
+        g.setColor(border);
+        g.setStroke(new java.awt.BasicStroke(1.6f));
+        g.draw(shape);
+        if (theme == Settings.THEME_DAY) {                  // волокна дерева и гвоздики
+            g.setColor(new Color(0x7A5429).brighter().brighter());
+            g.setColor(new Color(122, 84, 41, 70));
+            g.drawLine(bx + 6, by + bh / 2 - 2, bx + bw - 6, by + bh / 2 - 2);
+            g.drawLine(bx + 6, by + bh / 2 + 3, bx + bw - 6, by + bh / 2 + 3);
+            g.setColor(new Color(0x5E3F1E));
+            g.fillOval(bx + 3, by + 3, 3, 3);
+            g.fillOval(bx + bw - 6, by + 3, 3, 3);
+        } else if (theme == Settings.THEME_WINTER) {         // снежная шапка сверху
+            g.setColor(Color.WHITE);
+            g.fill(new java.awt.geom.Arc2D.Double(bx - 1, by - 5, bw + 2, 12, 0, 180, java.awt.geom.Arc2D.CHORD));
+            g.setColor(new Color(0x8FB3D2));
+            g.draw(new java.awt.geom.Arc2D.Double(bx - 1, by - 5, bw + 2, 12, 0, 180, java.awt.geom.Arc2D.OPEN));
+        } else if (theme == Settings.THEME_EVENING) {        // маленькая звёздочка
+            g.setColor(new Color(0xF2D675));
+            g.fillOval(bx + bw - 7, by + 3, 3, 3);
+            g.fillOval(bx + 4, by + bh - 6, 2, 2);
+        } else if (theme == Settings.THEME_RAIN) {           // блик, будто мокрая
+            g.setColor(new Color(255, 255, 255, 60));
+            g.fill(new java.awt.geom.RoundRectangle2D.Double(bx + 3, by + 2, bw - 6, bh / 3.0, 8, 8));
+        }
+        g.setColor(new Color(0, 0, 0, theme == Settings.THEME_WINTER ? 0 : 70));
+        g.drawString(text, x + 1, y + 1);
+        g.setColor(ink);
         g.drawString(text, x, y);
     }
 }

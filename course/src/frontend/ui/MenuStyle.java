@@ -26,13 +26,64 @@ import javax.swing.JToggleButton;
 
 // Общий стиль меню: цвета, шрифты и две кнопки (обычная и переключатель), которые рисуем сами.
 public class MenuStyle {
-    public static final Color ORANGE = new Color(0xE0701B);        // цвет лисы
-    public static final Color ORANGE_HOVER = new Color(0xF08A3A);  // кнопка под мышью
-    public static final Color ORANGE_DOWN = new Color(0xB85A12);   // нажатая кнопка
-    public static final Color DARK = new Color(0x4A4A4A);          // цвет гуся
-    public static final Color TEXT = new Color(0x3B342B);          // цвет обычного текста
-    public static final Color CARD = new Color(251, 246, 234, 226);  // полупрозрачная карточка меню
-    public static final Color FOCUS = new Color(0x1E5FD0);         // рамка выбранной кнопки (клавиатура)
+    // Цвета меню зависят от темы (см. applyTheme): кнопки, карточка, текст и рамки подстраиваются под фон.
+    public static Color ORANGE = new Color(0xE0701B);        // основной цвет кнопок (днём цвет лисы)
+    public static Color ORANGE_HOVER = new Color(0xF08A3A);  // кнопка под мышью
+    public static Color ORANGE_DOWN = new Color(0xB85A12);   // нажатая кнопка и заголовки
+    public static final Color DARK = new Color(0x4A4A4A);    // цвет гуся
+    public static Color TEXT = new Color(0x3B342B);          // цвет обычного текста
+    public static Color CARD = new Color(251, 246, 234, 226);  // полупрозрачная карточка меню
+    public static Color BORDER = new Color(0xB9AE9C);        // рамки карточек и переключателей
+    public static final Color FOCUS = new Color(0x1E5FD0);   // рамка выбранной кнопки (клавиатура)
+
+    // Наборы цветов по темам: кнопка, под мышью, нажатая, текст, карточка (rgb), рамка.
+    private static final int[][] PALETTES = {
+        {0xE0701B, 0xF08A3A, 0xB85A12, 0x3B342B, 0xFBF6EA, 0xB9AE9C},   // День
+        {0x5B5FA8, 0x7276C2, 0x45498A, 0x2A2A48, 0xD9D7EE, 0x8C89B8},   // Вечер
+        {0x4F86B5, 0x6A9DC8, 0x3A6A94, 0x26384A, 0xEAF3FA, 0x9DB9D0},   // Зима
+        {0xB5586E, 0xCB7388, 0x944557, 0x3A2B3E, 0xF3E3E6, 0xB59AB8},   // Смена суток
+        {0x4F7893, 0x6591AD, 0x3C607A, 0x23333F, 0xDCE5EA, 0x8AA2B3},   // Дождь
+    };
+
+    // Ставит цвета меню для темы и возвращает прежние цвета (чтобы перекрасить уже созданные надписи).
+    public static Color[] applyTheme(int theme) {
+        Color[] old = {ORANGE, ORANGE_HOVER, ORANGE_DOWN, TEXT, CARD, BORDER};
+        int[] p = PALETTES[Math.max(0, Math.min(PALETTES.length - 1, theme))];
+        ORANGE = new Color(p[0]);
+        ORANGE_HOVER = new Color(p[1]);
+        ORANGE_DOWN = new Color(p[2]);
+        TEXT = new Color(p[3]);
+        CARD = new Color((p[4] >> 16) & 255, (p[4] >> 8) & 255, p[4] & 255, 226);
+        BORDER = new Color(p[5]);
+        return old;
+    }
+
+    // Перекрашивает надписи в готовых панелях: цвет, равный старому цвету палитры, становится новым.
+    public static void retint(java.awt.Component c, Color[] old) {
+        Color[] now = {ORANGE, ORANGE_HOVER, ORANGE_DOWN, TEXT, CARD, BORDER};
+        retint(c, old, now);
+        c.repaint();
+    }
+
+    private static void retint(java.awt.Component c, Color[] old, Color[] now) {
+        Color fg = c.getForeground();
+        for (int i = 0; i < old.length; i++) {
+            if (fg != null && fg.getRGB() == old[i].getRGB()) {
+                c.setForeground(now[i]);
+                break;
+            }
+        }
+        if (c instanceof java.awt.Container) {
+            for (java.awt.Component k : ((java.awt.Container) c).getComponents()) {
+                retint(k, old, now);
+            }
+        }
+    }
+
+    // Светлый цвет подписей и «ручка» палитры для других классов (цвет линий поля и так далее).
+    public static Color tint(int alpha) {
+        return new Color(CARD.getRed(), CARD.getGreen(), CARD.getBlue(), alpha);
+    }
 
     // Шрифт кнопок и обычного текста.
     public static Font font(int style, int size) {
@@ -96,7 +147,7 @@ public class MenuStyle {
             } else {
                 fill = model.isRollover() ? Color.WHITE : new Color(255, 255, 255, 190);
                 textColor = TEXT;
-                border = new Color(0xB9AE9C);
+                border = BORDER;
             }
         } else {
             fill = model.isPressed() ? ORANGE_DOWN : (model.isRollover() ? ORANGE_HOVER : ORANGE);

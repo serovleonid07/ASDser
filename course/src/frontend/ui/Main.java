@@ -12,9 +12,10 @@ import frontend.themes.*;
 import javax.swing.SwingUtilities;
 
 // Точка входа: запускает окно игры.
-// Запуск: java -cp out frontend.Main
+// Запуск: java -cp out frontend.ui.Main
 public class Main {
     public static void main(String[] args) {
+        Settings.getTheme();   // читаем настройки до создания окон: так цвета меню сразу под выбранную тему
         SwingUtilities.invokeLater(() -> {
             GameWindow window = new GameWindow();
             window.setVisible(true);

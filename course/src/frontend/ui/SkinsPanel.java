@@ -335,7 +335,7 @@ public class SkinsPanel extends JPanel {
                     g.setFont(MenuStyle.font(Font.BOLD, 15));
                     g.setColor(MenuStyle.ORANGE_DOWN);
                     g.drawString((String) it, 8, r[1] + 24);
-                    g.setColor(new Color(0xB9AE9C));
+                    g.setColor(MenuStyle.BORDER);
                     g.drawLine(8 + g.getFontMetrics().stringWidth((String) it) + 10, r[1] + 19, getWidth() - 8, r[1] + 19);
                 } else {
                     paintCard(g, (Skins.Skin) it, r, i == hover);
