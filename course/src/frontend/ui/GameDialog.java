@@ -29,10 +29,7 @@ import javax.swing.border.EmptyBorder;
 public class GameDialog {
     // Окно без рамки с карточкой нужного размера (size 0 = по содержимому). Содержимое кладём в центр.
     public static JDialog create(Component parent, String title, JComponent content, int width, int height) {
-        Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent instanceof Window ? null : parent);
-        if (parent instanceof Window) {
-            owner = (Window) parent;
-        }
+        Window owner = parent instanceof Window ? (Window) parent : (parent == null ? null : SwingUtilities.getWindowAncestor(parent));
         JDialog dialog = new JDialog(owner, title, java.awt.Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setUndecorated(true);
         boolean round = false;
