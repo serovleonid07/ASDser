@@ -198,6 +198,7 @@ public class GameWindow extends JFrame {
         computerTimer.setRepeats(false);
 
         Settings.addThemeListener(old -> MenuStyle.retint(root, old));
+        Achievements.syncPuzzles();
         pack();
         setLocationRelativeTo(null);
         applyScreenMode();       // по умолчанию полный экран, в настройках можно переключить на окно
@@ -327,13 +328,13 @@ public class GameWindow extends JFrame {
     // Возвращает в меню, на страницу со списком задач.
     private void showPuzzleList() {
         showMenu();
-        menuPanel.showPuzzles();
+        menuPanel.showPuzzles(puzzleIndex >= 0 ? PuzzleBook.get(puzzleIndex).level : 0);
     }
 
     // Окно после задачи: решена или нет, и что делать дальше.
     private void showPuzzleDialog() {
         boolean solved = controller.getPuzzleOutcome() == GameController.PUZZLE_SOLVED;
-        boolean hasNext = puzzleIndex + 1 < PuzzleBook.count();
+        boolean hasNext = PuzzleBook.next(puzzleIndex) >= 0;
         String[] options;
         String message;
         if (solved) {
@@ -348,7 +349,7 @@ public class GameWindow extends JFrame {
             return;     // окно закрыли крестиком: остаёмся на доске
         }
         if (options[choice].equals("Следующая задача")) {
-            startPuzzle(puzzleIndex + 1);
+            startPuzzle(PuzzleBook.next(puzzleIndex));
         } else if (options[choice].equals("Попробовать снова")) {
             startPuzzle(puzzleIndex);
         } else {
@@ -558,6 +559,7 @@ public class GameWindow extends JFrame {
             if (controller.getPuzzleOutcome() == GameController.PUZZLE_SOLVED) {
                 Settings.setPuzzleSolved(puzzleIndex);
                 Achievements.addBit("puzzles", puzzleIndex);
+                Achievements.addBit("puzzles_l" + PuzzleBook.get(puzzleIndex).level, PuzzleBook.positionInLevel(puzzleIndex));
             }
             return;
         }
@@ -636,10 +638,13 @@ public class GameWindow extends JFrame {
     // Сведения в режиме задач.
     private void updatePuzzleStatus() {
         Puzzle puzzle = controller.getPuzzle();
-        String head = "Задача " + (puzzleIndex + 1) + " из " + PuzzleBook.count();
+        int level = puzzle.level;
+        String where = PuzzleBook.positionInLevel(puzzleIndex) + 1 + " из " + PuzzleBook.indicesOf(level).length
+                + " (" + PuzzleBook.LEVEL_NAMES[level].toLowerCase() + ")";
+        String head = "Задача " + where;
         int outcome = controller.getPuzzleOutcome();
         if (outcome == GameController.PUZZLE_SOLVED) {
-            gamePanel.setInfo("Задача " + (puzzleIndex + 1) + " решена!", puzzle.goalText());
+            gamePanel.setInfo("Задача " + (PuzzleBook.positionInLevel(puzzleIndex) + 1) + " решена!", puzzle.goalText());
         } else if (outcome == GameController.PUZZLE_FAILED) {
             gamePanel.setInfo(head, puzzle.goalText(), "Не получилось (F5: заново)");
         } else {

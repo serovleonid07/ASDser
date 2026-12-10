@@ -122,7 +122,11 @@ public class MenuPanel extends JPanel {
     private int turnIndex = 0;                        // выбранный вариант времени на ход
     private JLabel turnHint;
     private MenuStyle.Toggle[] turnToggles;
-    private final PuzzleButton[] puzzleButtons = new PuzzleButton[PuzzleBook.count()];
+    private static final int PUZZLE_SLOTS = 24;          // наибольшее число задач одного уровня с запасом
+    private final PuzzleButton[] puzzleButtons = new PuzzleButton[PUZZLE_SLOTS];
+    private final int[] puzzleAt = new int[PUZZLE_SLOTS];  // номер задачи, которую открывает кнопка
+    private final MenuStyle.Toggle[] levelToggles = new MenuStyle.Toggle[3];
+    private int puzzleLevel = 0;                          // какой уровень показан
     private JLabel puzzleSummary;                     // «Решено: 3 из 12»
     private MenuStyle.Button twoStartButton;
     private MenuStyle.Button puzzlesFirstButton;
@@ -268,6 +272,12 @@ public class MenuPanel extends JPanel {
 
     // Открывает список задач (например, из меню игры).
     public void showPuzzles() {
+        showPage(PAGE_PUZZLES);
+    }
+
+    // Открывает список задач на нужном уровне.
+    public void showPuzzles(int level) {
+        puzzleLevel = Math.max(0, Math.min(2, level));
         showPage(PAGE_PUZZLES);
     }
 
@@ -561,19 +571,41 @@ public class MenuPanel extends JPanel {
                 + "Ход отменить нельзя, подсказок нет."));
         page.add(Box.createVerticalStrut(10));
 
-        // Сетка кнопок: две колонки.
-        JPanel grid = new JPanel(new java.awt.GridLayout(0, 2, 10, 8));
+        // Уровни сложности.
+        ButtonGroup levelGroup = new ButtonGroup();
+        JPanel levelRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        levelRow.setOpaque(false);
+        for (int l = 0; l < 3; l++) {
+            final int level = l;
+            levelToggles[l] = new MenuStyle.Toggle(PuzzleBook.LEVEL_NAMES[l], null);
+            levelToggles[l].setFont(MenuStyle.font(Font.BOLD, 14));
+            levelToggles[l].setPreferredSize(new Dimension(136, 44));
+            levelGroup.add(levelToggles[l]);
+            levelToggles[l].addActionListener(e -> {
+                puzzleLevel = level;
+                refreshPuzzles();
+            });
+            levelRow.add(levelToggles[l]);
+            installKeys(levelToggles[l]);
+        }
+        levelRow.setAlignmentX(Component.CENTER_ALIGNMENT);
+        levelRow.setMaximumSize(new Dimension(470, 48));
+        page.add(levelRow);
+        page.add(Box.createVerticalStrut(10));
+
+        // Сетка кнопок: четыре колонки.
+        JPanel grid = new JPanel(new java.awt.GridLayout(0, 4, 8, 8));
         grid.setOpaque(false);
-        for (int i = 0; i < PuzzleBook.count(); i++) {
-            final int index = i;
+        for (int i = 0; i < PUZZLE_SLOTS; i++) {
+            final int slot = i;
             puzzleButtons[i] = new PuzzleButton();
-            puzzleButtons[i].addActionListener(e -> listener.onStartPuzzle(index));
+            puzzleButtons[i].addActionListener(e -> listener.onStartPuzzle(puzzleAt[slot]));
             grid.add(puzzleButtons[i]);
             installKeys(puzzleButtons[i]);
         }
         puzzlesFirstButton = puzzleButtons[0];
         grid.setAlignmentX(Component.CENTER_ALIGNMENT);
-        grid.setMaximumSize(new Dimension(420, 6 * 52));
+        grid.setMaximumSize(new Dimension(440, 6 * 54));
         page.add(grid);
         page.add(Box.createVerticalStrut(10));
 
@@ -587,20 +619,38 @@ public class MenuPanel extends JPanel {
         return page;
     }
 
-    // Обновляет подписи кнопок задач и счётчик решённых.
+    // Обновляет вкладки уровней, подписи кнопок задач и счётчик решённых.
     private void refreshPuzzles() {
-        int solved = 0;
-        for (int i = 0; i < puzzleButtons.length; i++) {
-            Puzzle puzzle = PuzzleBook.get(i);
-            boolean done = Settings.isPuzzleSolved(i);
-            if (done) {
-                solved++;
+        int total = 0;
+        for (int l = 0; l < 3; l++) {
+            int[] list = PuzzleBook.indicesOf(l);
+            int done = 0;
+            for (int i : list) {
+                if (Settings.isPuzzleSolved(i)) {
+                    done++;
+                }
             }
-            puzzleButtons[i].setSolved(done);
-            puzzleButtons[i].setText((i + 1) + ". " + (puzzle.geeseHuman ? "Гуси" : "Лиса")
-                    + ", " + PuzzleBook.movesText(puzzle.movesLimit));
+            total += done;
+            levelToggles[l].setText(PuzzleBook.LEVEL_NAMES[l] + " " + done + "/" + list.length);
         }
-        puzzleSummary.setText("Решено: " + solved + " из " + puzzleButtons.length);
+        levelToggles[puzzleLevel].setSelected(true);
+        int[] shown = PuzzleBook.indicesOf(puzzleLevel);
+        for (int k = 0; k < puzzleButtons.length; k++) {
+            PuzzleButton b = puzzleButtons[k];
+            if (k >= shown.length) {
+                b.setVisible(false);
+                continue;
+            }
+            b.setVisible(true);
+            int index = shown[k];
+            puzzleAt[k] = index;
+            Puzzle puzzle = PuzzleBook.get(index);
+            b.setSolved(Settings.isPuzzleSolved(index));
+            b.setLines(String.valueOf(k + 1),
+                    (puzzle.geeseHuman ? "Гуси" : "Лиса") + " · " + puzzle.movesLimit + " х.");
+            b.setToolTipText(puzzle.title + ": " + puzzle.goalText());
+        }
+        puzzleSummary.setText("Решено: " + total + " из " + PuzzleBook.count());
     }
 
     // Кнопка задачи: обычная кнопка, но у решённой справа рисуется зелёная галочка.
@@ -610,7 +660,16 @@ public class MenuPanel extends JPanel {
         PuzzleButton() {
             super("");
             setFont(MenuStyle.font(Font.BOLD, 15));
-            setPreferredSize(new Dimension(205, 44));
+            setPreferredSize(new Dimension(100, 50));
+        }
+
+        private String top = "";
+        private String sub = "";
+
+        void setLines(String t, String s) {
+            top = t;
+            sub = s;
+            repaint();
         }
 
         void setSolved(boolean value) {
@@ -621,15 +680,25 @@ public class MenuPanel extends JPanel {
         @Override
         protected void paintComponent(Graphics g0) {
             super.paintComponent(g0);
+            Graphics2D t = (Graphics2D) g0.create();
+            t.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            t.setColor(Color.WHITE);
+            t.setFont(MenuStyle.font(Font.BOLD, 16));
+            java.awt.FontMetrics fm = t.getFontMetrics();
+            t.drawString(top, (getWidth() - fm.stringWidth(top)) / 2, 22);
+            t.setFont(MenuStyle.font(Font.PLAIN, 11));
+            fm = t.getFontMetrics();
+            t.drawString(sub, (getWidth() - fm.stringWidth(sub)) / 2, 40);
+            t.dispose();
             if (!solved) {
                 return;
             }
             Graphics2D g = (Graphics2D) g0.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int x = getWidth() - 4 - 24;
-            int y = (getHeight() - 4 - 18) / 2;
+            int x = getWidth() - 4 - 20;
+            int y = 6;
             g.setColor(new Color(0x2E9E4F));
-            g.fillOval(x, y, 18, 18);
+            g.fillOval(x, y, 15, 15);
             g.setColor(Color.WHITE);
             g.setStroke(new java.awt.BasicStroke(2.4f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
             g.drawLine(x + 4, y + 9, x + 8, y + 13);     // галочка

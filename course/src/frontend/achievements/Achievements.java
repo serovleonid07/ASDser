@@ -245,6 +245,9 @@ public class Achievements {
         int value = counters.getOrDefault(d.key, 0);
         if (d.bits) {
             value = Integer.bitCount(value);
+            if (d.key.equals("puzzles")) {
+                value += Integer.bitCount(counters.getOrDefault("puzzles_2", 0));   // задачи с номерами от 30 хранятся во втором наборе
+            }
         }
         return Math.min(value, d.target);
     }
@@ -277,6 +280,10 @@ public class Achievements {
     // Запоминает «предмет» с номером bit (0..30) в наборе key; прогресс = сколько разных предметов.
     public static void addBit(String key, int bit) {
         load();
+        if (bit >= 30) {
+            key = key + "_2";
+            bit -= 30;
+        }
         int old = counters.getOrDefault(key, 0);
         int now = old | (1 << bit);
         if (now == old) {
@@ -284,6 +291,41 @@ public class Achievements {
         }
         counters.put(key, now);
         afterChange(key);
+    }
+
+    // Один раз сверяет решённые задачи с достижениями (нужно тем, кто решал задачи до появления уровней).
+    public static void syncPuzzles() {
+        load();
+        boolean changed = false;
+        int[] posInLevel = new int[3];
+        int[] order = new int[PuzzleBook.count()];
+        for (int level = 0; level < 3; level++) {
+            int[] list = PuzzleBook.indicesOf(level);
+            for (int pos = 0; pos < list.length; pos++) {
+                int i = list[pos];
+                if (Settings.isPuzzleSolved(i)) {
+                    changed |= setBitQuiet("puzzles", i);
+                    changed |= setBitQuiet("puzzles_l" + level, pos);
+                }
+            }
+        }
+        if (changed) {
+            afterChange("puzzles");
+        }
+    }
+
+    private static boolean setBitQuiet(String key, int bit) {
+        if (bit >= 30) {
+            key = key + "_2";
+            bit -= 30;
+        }
+        int old = counters.getOrDefault(key, 0);
+        int now = old | (1 << bit);
+        if (now == old) {
+            return false;
+        }
+        counters.put(key, now);
+        return true;
     }
 
     // Рекорд: счётчик становится value, если оно больше прежнего.

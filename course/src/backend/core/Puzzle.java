@@ -20,14 +20,16 @@ public class Puzzle {
     public final boolean geeseHuman;  // true: человек за гусей, false: человек за лису
     public final int movesLimit;      // сколько ходов даётся человеку
     public final int captureGoal;     // сколько гусей надо съесть (только для задач за лису)
+    public final int level;           // уровень сложности: 0 лёгкий, 1 средний, 2 сложный
 
-    public Puzzle(String title, String task, String[] rows, boolean geeseHuman, int movesLimit, int captureGoal) {
+    public Puzzle(String title, String task, String[] rows, boolean geeseHuman, int movesLimit, int captureGoal, int level) {
         this.title = title;
         this.task = task;
         this.rows = rows;
         this.geeseHuman = geeseHuman;
         this.movesLimit = movesLimit;
         this.captureGoal = captureGoal;
+        this.level = level;
     }
 
     // Цель задачи одной фразой, например "заприте лису за 2 хода".

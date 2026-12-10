@@ -51,7 +51,7 @@ public class Settings {
     private static int theme = THEME_DAY;
     private static final int[][] stats = new int[LEVELS][3];   // stats[сложность][победа/поражение/ничья]
     private static final int[] humanStats = new int[3];   // партии двух людей: гуси, лиса, ничьи
-    private static int solvedMask = 0;      // решённые задачи: бит номер i равен 1, если задача i решена
+    private static long solvedMask = 0;      // решённые задачи: бит номер i равен 1, если задача i решена
     private static int turnSeconds = 0;      // время на ход для двух игроков (0 = без таймера)
     private static boolean effects = true;     // живые эффекты тем (яблоки, снег, фонарик...)
     private static boolean sound = true;       // звуки
@@ -256,12 +256,12 @@ public class Settings {
 
     public static boolean isPuzzleSolved(int index) {
         load();
-        return (solvedMask & (1 << index)) != 0;
+        return (solvedMask & (1L << index)) != 0;
     }
 
     public static void setPuzzleSolved(int index) {
         load();
-        solvedMask |= 1 << index;
+        solvedMask |= 1L << index;
         save();
     }
 
@@ -332,7 +332,7 @@ public class Settings {
                     newHuman[i] = Integer.parseInt(humanParts[i]);
                 }
             }
-            int newMask = line4 == null ? 0 : Integer.parseInt(line4.trim());
+            long newMask = line4 == null ? 0 : Long.parseLong(line4.trim());
             int newSeconds = line5 == null ? 0 : Integer.parseInt(line5.trim());
             boolean newEffects = line6 == null || !line6.trim().equals("0");
             boolean newSound = line7 == null || !line7.trim().equals("0");
