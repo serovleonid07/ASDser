@@ -1002,6 +1002,16 @@ public class ThemeEffects {
         double bgX = (x - ox) / s;
         double bgY = (y - oy) / s;
 
+        if (act) {
+            Runners.Poke rp = runners.poke(bgX, bgY);
+            if (rp != null) {
+                pokeRunner(rp);
+                return true;
+            }
+        } else if (runners.hit(bgX, bgY)) {
+            return true;
+        }
+
         if (baseTheme == Settings.THEME_CYCLE && theme == Settings.THEME_DAY) {
             double[] sun = sunPos();
             if (sun[3] > 0.15 && Math.hypot(x - sun[0], y - sun[1]) < sun[2] * 1.2 && skyArea().contains(x, y)) {
@@ -1523,6 +1533,26 @@ public class ThemeEffects {
     }
 
     // Облачко снежинок в точке фона.
+    // Щелчок по бегущему зверьку: крик, летят перья (или шерсть), считаем достижения.
+    private void pokeRunner(Runners.Poke p) {
+        Sounds.play(p.fox ? "yip" : "honk");
+        for (int n = 0; n < 9; n++) {
+            double angle = rnd.nextDouble() * 6.283;
+            double speed = 30 + rnd.nextDouble() * 120;
+            spawn(P_LEAF, screenX(p.x), screenY(p.y - 20), Math.cos(angle) * speed, Math.sin(angle) * speed - 70,
+                    1.2 + rnd.nextDouble() * 0.9, (2.5 + rnd.nextDouble() * 2.5) * uiScale,
+                    p.fox ? 0xE07A2C : 0xFFFFFF, 90);
+        }
+        if (p.fox) {
+            Achievements.add("yip", 1);
+        } else {
+            Achievements.add("honk", 1);
+            if (p.flock && p.count >= 4) {
+                Achievements.add("flock_poke", 1);
+            }
+        }
+    }
+
     private void snowPuff(double bgX, double bgY, int count) {
         for (int n = 0; n < count; n++) {
             double angle = rnd.nextDouble() * 6.283;

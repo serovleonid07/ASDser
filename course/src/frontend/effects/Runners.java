@@ -27,11 +27,17 @@ public class Runners {
     private static class Runner {
         boolean fox;
         double x, y, vx, phase, size, bob;
+        double hop = 0;          // секунды прыжка после щелчка (0 — не прыгает)
+        boolean scared = false;
+        boolean flock = false;   // бежит в стае
     }
 
     public void update(double dt) {
         for (int i = runners.size() - 1; i >= 0; i--) {
             Runner r = runners.get(i);
+            if (r.hop > 0) {
+                r.hop = Math.max(0, r.hop - dt);
+            }
             r.x += r.vx * dt;
             r.phase += dt * Math.abs(r.vx) / 20.0 * (r.fox ? 1.1 : 1.0);
             if (r.vx > 0 ? r.x > ThemeEffects.BG_W + 140 : r.x < -140) {
@@ -64,6 +70,7 @@ public class Runners {
         }
         for (int i = 0; i < n; i++) {
             Runner r = new Runner();
+            r.flock = kind == 3;
             r.fox = kind == 0 || (kind == 4 && i == 1);
             r.size = SIZE * (kind == 3 ? 0.85 + rnd.nextDouble() * 0.2 : 1);
             double spread = kind == 3 ? 80 : 100;
@@ -73,6 +80,51 @@ public class Runners {
             r.phase = rnd.nextDouble() * 6;
             runners.add(r);
         }
+    }
+
+    // Результат щелчка по бегуну.
+    public static class Poke {
+        public boolean fox, flock;
+        public double x, y;      // где сейчас бегун (координаты фона)
+        public int count;        // сколько зверей подпрыгнуло
+    }
+
+    private Runner at(double bx, double by) {
+        for (int i = runners.size() - 1; i >= 0; i--) {
+            Runner r = runners.get(i);
+            if (Math.abs(bx - r.x) < r.size * 0.55 && by > r.y - r.size * 0.5 - 6 && by < r.y + r.size * 0.5) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    public boolean hit(double bx, double by) {
+        return at(bx, by) != null;
+    }
+
+    // Щелчок: зверь подпрыгивает и ускоряется (стая пугается целиком). null — не попали.
+    public Poke poke(double bx, double by) {
+        Runner r = at(bx, by);
+        if (r == null) {
+            return null;
+        }
+        Poke p = new Poke();
+        p.fox = r.fox;
+        p.flock = r.flock;
+        p.x = r.x;
+        p.y = r.y;
+        for (Runner o : runners) {
+            if (o == r || (r.flock && o.flock)) {
+                o.hop = 0.55 + rnd.nextDouble() * 0.15;
+                if (!o.scared) {
+                    o.scared = true;
+                    o.vx *= 1.45;
+                }
+                p.count++;
+            }
+        }
+        return p;
     }
 
     // ---------- Рисование ----------
@@ -129,6 +181,9 @@ public class Runners {
         for (Runner r : runners) {
             double sc = r.size / 100.0;
             double bob = Math.abs(Math.sin(r.phase)) * (r.fox ? 5 : 4);
+            if (r.hop > 0) {
+                bob += Math.sin(Math.PI * (1 - r.hop / 0.6)) * 34;
+            }
             // тень остаётся на земле
             g.setColor(new Color(0, 0, 0, 55));
             g.fill(new Ellipse2D.Double(r.x - 38 * sc, r.y + 36 * sc, 76 * sc, 10 * sc));

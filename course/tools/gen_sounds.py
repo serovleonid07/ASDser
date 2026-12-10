@@ -177,6 +177,25 @@ def hello():
     return mix(glide(620, 780, 0.1, 0.05), (glide(780, 980, 0.14, 0.07), 0.11)) * 0.9
 
 
+def honk():
+    """Гусиное «га-га»: два коротких хриплых тона."""
+    def one(f0, f1, dur):
+        t = t_axis(dur)
+        freq = f0 + (f1 - f0) * (t / dur)
+        ph = 2 * np.pi * np.cumsum(freq) / SR
+        tone = np.sin(ph) + 0.6 * np.sin(2 * ph) + 0.4 * np.sin(3 * ph) + 0.25 * np.sign(np.sin(ph * 0.5))
+        buzz = 0.6 + 0.4 * np.sin(2 * np.pi * 70 * t)
+        return tone * buzz * env(t, 0.01, dur / 2.2)
+    return mix(one(520, 400, 0.17), (one(600, 430, 0.22), 0.2)) * 0.8
+
+
+def yip():
+    """Лисье «тяв»: короткий высокий вскрик."""
+    a = glide(900, 1500, 0.09, 0.05) + 0.4 * glide(1800, 3000, 0.09, 0.05)
+    b = glide(1400, 800, 0.15, 0.07)
+    return mix(a, (b, 0.1)) * 0.8
+
+
 def achievement():
     parts = [(bell(f, 0.6, 0.2), 0.1 * i) for i, f in enumerate([784.0, 1046.5, 1318.5])]
     chord = mix(bell(1568.0, 1.0, 0.3), bell(1046.5, 1.0, 0.3), bell(1318.5, 1.0, 0.3))
@@ -299,7 +318,7 @@ AMBIENT = {'amb_day': amb_day, 'amb_evening': amb_evening, 'amb_winter': amb_win
 SOUNDS = {
     'apple_pick': apple_pick, 'apple_thud': apple_thud, 'flower': flower, 'spore': spore, 'leaves': leaves,
     'flutter': flutter, 'chime': chime, 'moon': moon, 'star_fall': star_fall, 'magic': magic, 'snow': snow,
-    'snowman_done': snowman_done, 'thunder': thunder, 'splash': splash, 'hello': hello, 'achievement': achievement,
+    'snowman_done': snowman_done, 'thunder': thunder, 'splash': splash, 'hello': hello, 'honk': honk, 'yip': yip, 'achievement': achievement,
 }
 SOUNDS.update(AMBIENT)
 for i, base in enumerate([260, 300, 340, 390, 440], start=1):

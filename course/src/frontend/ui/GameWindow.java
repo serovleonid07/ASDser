@@ -42,6 +42,9 @@ public class GameWindow extends JFrame {
     private final CursorSet cursors = new CursorSet();   // курсоры лисы и гуся
     private final BoardPanel boardPanel;
     private GamePanel gamePanel;
+    private int shownHints = 0;                // подсказок показано в этой партии (для достижений)
+    private int undoCount = 0;                 // отмен хода в этой партии
+    private int startGeese = 0;
     private int hintsUsed = 0;                  // сколько подсказок уже взято в этой партии
     private static final int HINTS_PER_GAME = 3;
     private final Timer computerTimer;          // таймер: даёт окну перерисоваться перед ходом компьютера
@@ -258,8 +261,12 @@ public class GameWindow extends JFrame {
         if (!Settings.isHintsUnlimited() && hintsUsed >= HINTS_PER_GAME) {
             return;
         }
-        if (boardPanel.showHint() && !Settings.isHintsUnlimited()) {
-            hintsUsed++;
+        if (boardPanel.showHint()) {
+            shownHints++;
+            Achievements.add("hints_used", 1);
+            if (!Settings.isHintsUnlimited()) {
+                hintsUsed++;
+            }
         }
         gamePanel.refreshButtons();
     }
@@ -278,7 +285,10 @@ public class GameWindow extends JFrame {
         timedOut = false;
         showGame();
         hintsUsed = 0;
+        shownHints = 0;
+        undoCount = 0;
         controller.newGame(geeseHuman, foxHuman, depth);
+        startGeese = controller.getState().getGeeseCount();
         boardPanel.stopAnimation();
         boardPanel.clearSelection();
         resultShown = false;
@@ -503,6 +513,8 @@ public class GameWindow extends JFrame {
     private void undo() {
         if (controller.canUndo() && !computerTimer.isRunning()) {
             controller.undo();
+            undoCount++;
+            Achievements.add("undo_used", 1);
             timedOut = false;
             boardPanel.stopAnimation();
             boardPanel.clearSelection();
@@ -591,7 +603,8 @@ public class GameWindow extends JFrame {
             }
         }
         Settings.addResult(level, kind);
-        Achievements.onGameResult(lastGeeseHuman, level, kind);
+        Achievements.onGameResult(lastGeeseHuman, level, kind, undoCount, shownHints,
+                controller.getState().getGeeseCount() >= startGeese, controller.getMoveCount());
     }
 
     // Ставит курсор персонажа на всё окно (кроме поля, у поля свой курсор: см. BoardPanel.updateCursor).
