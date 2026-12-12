@@ -183,7 +183,7 @@ public class ThemeEffects {
     private final double[] flX = new double[FLOWER_COUNT];
     private final double[] flY = new double[FLOWER_COUNT];       // у основания стебля
     private final int[] flColor = new int[FLOWER_COUNT];
-    private final int[] flKind = new int[FLOWER_COUNT];          // 0 ромашка (8 лепестков), 1 пять лепестков
+    private final int[] flKind = new int[FLOWER_COUNT];          // 0 ромашка, 1 космея, 2 мак, 3 василёк, 4 лютик
     private final boolean[] flGone = new boolean[FLOWER_COUNT];
     private final long[] flRegrow = new long[FLOWER_COUNT];
     private final long[] flBorn = new long[FLOWER_COUNT];
@@ -755,7 +755,13 @@ public class ThemeEffects {
             flX[i] = list[i][0];
             flY[i] = list[i][1];
             flColor[i] = FLOWER_COLORS[r.nextInt(FLOWER_COLORS.length)];
-            flKind[i] = flColor[i] == 0xFFFFFF || r.nextBoolean() ? 0 : 1;
+            switch (flColor[i]) {            // вид цветка по цвету: ромашка, космея, мак, василёк, лютик
+                case 0xE8403C: flKind[i] = 2; break;
+                case 0x6AA8F0: flKind[i] = 3; break;
+                case 0xF4D03F: flKind[i] = 4; break;
+                case 0xFFFFFF: flKind[i] = 0; break;
+                default: flKind[i] = 1;
+            }
         }
         for (int i = n; i < FLOWER_COUNT; i++) {
             flGone[i] = true;
@@ -873,71 +879,174 @@ public class ThemeEffects {
             g.setStroke(new BasicStroke((float) Math.max(0.3, sz * 0.05)));
             g.draw(new java.awt.geom.QuadCurve2D.Double(lx, ly, lx + dir * len * 0.5, ly - len * 0.25, lx + dir * len * 1.0, ly - len * 0.2));
         }
+        // трава перед основанием стебля
+        g.setStroke(new BasicStroke((float) Math.max(0.4, sz * 0.14), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (int k = -1; k <= 1; k++) {
+            g.setColor(shade(k == 0 ? 0x3C8A3A : 0x5DAA48, dim));
+            g.draw(new java.awt.geom.QuadCurve2D.Double(x + k * sz * 0.45, y0 + sz * 0.15, x + k * sz * 0.7, y0 - sz * 0.5, x + k * sz * 1.05, y0 - sz * (0.95 + 0.2 * k)));
+        }
         // головка
         double r = Math.max(0.4, sz * grow);
+        int kind = flKind[i];
         Color base = shade(flColor[i], dim);
-        Color light = shade(blend(flColor[i], 0xFFFFFF, 0.55), dim);
-        Color deep = shade(blend(flColor[i], 0x000000, 0.28), dim);
+        Color light = shade(blend(flColor[i], 0xFFFFFF, 0.5), dim);
+        Color deep = shade(blend(flColor[i], 0x000000, 0.35), dim);
         AffineTransform keep = g.getTransform();
         g.translate(hx, hy);
         g.rotate(Math.sin(time * 0.9 + x) * 0.05 + (i % 7) * 0.9);
-        if (flKind[i] == 0) {
-            // ромашка: 13 узких лепестков в два ряда
+        g.setStroke(new BasicStroke((float) Math.max(0.25, r * 0.03)));
+        if (kind == 0) {
+            // ромашка: два ряда узких лепестков с бороздкой
             for (int row = 0; row < 2; row++) {
-                int n = row == 0 ? 13 : 13;
-                for (int a = 0; a < n; a++) {
-                    double ang = (a + row * 0.5) * 2 * Math.PI / n;
+                int n = 14;
+                for (int a2 = 0; a2 < n; a2++) {
                     AffineTransform t = g.getTransform();
-                    g.rotate(ang);
-                    double pl = r * (row == 0 ? 1.28 : 1.12);
-                    double pw = r * 0.34;
+                    g.rotate((a2 + row * 0.5) * 2 * Math.PI / n);
+                    double pl = r * (row == 0 ? 1.35 : 1.15);
+                    double pw = r * 0.3;
                     java.awt.geom.Path2D pet = new java.awt.geom.Path2D.Double();
                     pet.moveTo(r * 0.3, 0);
-                    pet.curveTo(r * 0.55, -pw, pl * 0.95, -pw * 0.75, pl, 0);
-                    pet.curveTo(pl * 0.95, pw * 0.75, r * 0.55, pw, r * 0.3, 0);
+                    pet.curveTo(r * 0.6, -pw, pl * 0.97, -pw * 0.8, pl, 0);
+                    pet.curveTo(pl * 0.97, pw * 0.8, r * 0.6, pw, r * 0.3, 0);
                     pet.closePath();
                     g.setPaint(new GradientPaint((float) (r * 0.3), 0f, row == 0 ? deep : base, (float) pl, 0f, light));
                     g.fill(pet);
-                    g.setColor(new Color(0, 0, 0, 30));
-                    g.setStroke(new BasicStroke((float) Math.max(0.25, r * 0.03)));
+                    g.setColor(new Color(0, 0, 0, 34));
+                    g.draw(pet);
+                    g.setColor(new Color(0, 0, 0, 22));
+                    g.draw(new Line2D.Double(r * 0.45, 0, pl * 0.88, 0));
+                    g.setTransform(t);
+                }
+            }
+        } else if (kind == 1) {
+            // космея: восемь широких лепестков с зубчиками на конце и прожилками
+            for (int a2 = 0; a2 < 8; a2++) {
+                AffineTransform t = g.getTransform();
+                g.rotate(a2 * Math.PI / 4);
+                double pl = r * 1.45;
+                double pw = r * 0.62;
+                java.awt.geom.Path2D pet = new java.awt.geom.Path2D.Double();
+                pet.moveTo(r * 0.2, 0);
+                pet.curveTo(r * 0.55, -pw * 1.0, pl * 0.88, -pw * 1.05, pl, -pw * 0.55);
+                pet.lineTo(pl * 0.94, -pw * 0.2);
+                pet.lineTo(pl * 1.0, 0);
+                pet.lineTo(pl * 0.94, pw * 0.2);
+                pet.lineTo(pl, pw * 0.55);
+                pet.curveTo(pl * 0.88, pw * 1.05, r * 0.55, pw * 1.0, r * 0.2, 0);
+                pet.closePath();
+                g.setPaint(new GradientPaint((float) (r * 0.2), 0f, deep, (float) pl, 0f, light));
+                g.fill(pet);
+                g.setColor(new Color(0, 0, 0, 40));
+                g.draw(pet);
+                g.setColor(new Color(0, 0, 0, 28));
+                for (int v = -1; v <= 1; v++) {
+                    g.draw(new Line2D.Double(r * 0.25, 0, pl * 0.9, v * pw * 0.45));
+                }
+                g.setTransform(t);
+            }
+        } else if (kind == 2) {
+            // мак: четыре широких смятых лепестка, тёмное пятно у основания, чёрные тычинки вокруг коробочки
+            for (int a2 = 0; a2 < 4; a2++) {
+                AffineTransform t = g.getTransform();
+                g.rotate(a2 * Math.PI / 2 + 0.4);
+                double pl = r * 1.5;
+                double pw = r * 0.95;
+                java.awt.geom.Path2D pet = new java.awt.geom.Path2D.Double();
+                pet.moveTo(r * 0.1, 0);
+                pet.curveTo(r * 0.3, -pw * 0.9, pl * 0.7, -pw * 1.25, pl * 0.98, -pw * 0.5);
+                pet.curveTo(pl * 1.08, -pw * 0.1, pl * 1.02, pw * 0.4, pl * 0.9, pw * 0.7);
+                pet.curveTo(pl * 0.6, pw * 1.2, r * 0.3, pw * 0.9, r * 0.1, 0);
+                pet.closePath();
+                g.setPaint(new RadialGradientPaint(new java.awt.geom.Point2D.Double(r * 0.2, 0), (float) (pl * 1.05),
+                        new float[]{0f, 0.28f, 1f}, new Color[]{shade(0x2A0A12, dim), deep, light}));
+                g.fill(pet);
+                g.setColor(new Color(90, 0, 0, 50));
+                for (int v = -2; v <= 2; v++) {      // складки на лепестке
+                    g.draw(new java.awt.geom.QuadCurve2D.Double(r * 0.5, v * pw * 0.12, pl * 0.7, v * pw * 0.45, pl * 0.97, v * pw * 0.5));
+                }
+                g.setColor(new Color(60, 0, 0, 60));
+                g.draw(pet);
+                g.setTransform(t);
+            }
+        } else if (kind == 3) {
+            // василёк: венчик из узких зубчатых лепестков-воронок вокруг тёмной серединки
+            for (int row = 0; row < 2; row++) {
+                int n = 10;
+                for (int a2 = 0; a2 < n; a2++) {
+                    AffineTransform t = g.getTransform();
+                    g.rotate((a2 + row * 0.5) * 2 * Math.PI / n);
+                    double pl = r * (row == 0 ? 1.5 : 1.2);
+                    double pw = r * 0.22;
+                    java.awt.geom.Path2D pet = new java.awt.geom.Path2D.Double();
+                    pet.moveTo(r * 0.2, -pw * 0.4);
+                    pet.lineTo(pl * 0.8, -pw * 1.1);
+                    pet.lineTo(pl, -pw * 0.7);
+                    pet.lineTo(pl * 0.92, -pw * 0.2);
+                    pet.lineTo(pl * 1.05, 0);
+                    pet.lineTo(pl * 0.92, pw * 0.2);
+                    pet.lineTo(pl, pw * 0.7);
+                    pet.lineTo(pl * 0.8, pw * 1.1);
+                    pet.lineTo(r * 0.2, pw * 0.4);
+                    pet.closePath();
+                    g.setPaint(new GradientPaint((float) (r * 0.2), 0f, deep, (float) pl, 0f, row == 0 ? base : light));
+                    g.fill(pet);
+                    g.setColor(new Color(0, 0, 40, 40));
                     g.draw(pet);
                     g.setTransform(t);
                 }
             }
         } else {
-            // пять округлых лепестков с прожилками
-            for (int a = 0; a < 5; a++) {
+            // лютик: пять глянцевых округлых лепестков, блестящая середина
+            for (int a2 = 0; a2 < 5; a2++) {
                 AffineTransform t = g.getTransform();
-                g.rotate(a * 2 * Math.PI / 5);
-                double pl = r * 1.45;
+                g.rotate(a2 * 2 * Math.PI / 5);
+                double pl = r * 1.4;
                 java.awt.geom.Path2D pet = new java.awt.geom.Path2D.Double();
-                pet.moveTo(r * 0.15, 0);
-                pet.curveTo(r * 0.5, -r * 0.95, pl * 1.0, -r * 0.85, pl, -r * 0.05);
-                pet.curveTo(pl * 1.0, r * 0.85, r * 0.5, r * 0.95, r * 0.15, 0);
+                pet.moveTo(r * 0.1, 0);
+                pet.curveTo(r * 0.4, -r * 1.0, pl * 1.0, -r * 0.9, pl, 0);
+                pet.curveTo(pl * 1.0, r * 0.9, r * 0.4, r * 1.0, r * 0.1, 0);
                 pet.closePath();
-                g.setPaint(new GradientPaint((float) (r * 0.15), 0f, deep, (float) pl, 0f, light));
+                g.setPaint(new RadialGradientPaint(new java.awt.geom.Point2D.Double(pl * 0.55, -r * 0.15), (float) (pl * 0.8),
+                        new float[]{0f, 0.5f, 1f}, new Color[]{light, base, deep}));
                 g.fill(pet);
-                g.setColor(new Color(0, 0, 0, 38));
-                g.setStroke(new BasicStroke((float) Math.max(0.25, r * 0.035)));
-                g.draw(new Line2D.Double(r * 0.2, 0, pl * 0.85, 0));
-                g.draw(new Line2D.Double(r * 0.2, 0, pl * 0.78, -r * 0.4));
-                g.draw(new Line2D.Double(r * 0.2, 0, pl * 0.78, r * 0.4));
+                g.setColor(new Color(255, 255, 255, 120));
+                g.fill(new Ellipse2D.Double(pl * 0.45, -r * 0.55, pl * 0.35, r * 0.25));
+                g.setColor(new Color(0, 0, 0, 36));
                 g.draw(pet);
                 g.setTransform(t);
             }
         }
         g.setTransform(keep);
-        // серединка с объёмом и зёрнышками
-        int core = flKind[i] == 0 ? 0xF2B01E : 0xFFD94A;
-        double cr = r * (flKind[i] == 0 ? 0.5 : 0.36);
-        g.setPaint(new RadialGradientPaint((float) (hx - cr * 0.3), (float) (hy - cr * 0.3), (float) (cr * 1.4),
-                new float[]{0f, 0.6f, 1f}, new Color[]{shade(blend(core, 0xFFFFFF, 0.45), dim), shade(core, dim), shade(blend(core, 0x000000, 0.4), dim)}));
-        g.fill(new Ellipse2D.Double(hx - cr, hy - cr, cr * 2, cr * 2));
-        g.setColor(new Color(110, 60, 0, 90));
-        for (int d = 0; d < 7; d++) {
-            double ang = d * 2.4;
-            double dd = cr * (0.25 + 0.55 * ((d * 37) % 10) / 10.0);
-            g.fill(new Ellipse2D.Double(hx + Math.cos(ang) * dd - cr * 0.06, hy + Math.sin(ang) * dd - cr * 0.06, cr * 0.12, cr * 0.12));
+        // серединка по виду цветка
+        if (kind == 2) {
+            double cr = r * 0.3;
+            g.setColor(new Color(20, 10, 20, 230));
+            for (int d = 0; d < 18; d++) {           // тычинки
+                double ang = d * 2 * Math.PI / 18;
+                g.fill(new Ellipse2D.Double(hx + Math.cos(ang) * cr * 1.6 - r * 0.05, hy + Math.sin(ang) * cr * 1.6 - r * 0.05, r * 0.1, r * 0.1));
+            }
+            g.setPaint(new RadialGradientPaint((float) (hx - cr * 0.3), (float) (hy - cr * 0.3), (float) (cr * 1.3),
+                    new float[]{0f, 1f}, new Color[]{shade(0x9CB070, dim), shade(0x4A5A30, dim)}));
+            g.fill(new Ellipse2D.Double(hx - cr, hy - cr, cr * 2, cr * 2));
+        } else if (kind == 3) {
+            double cr = r * 0.3;
+            g.setColor(shade(0x2A2A6A, dim));
+            for (int d = 0; d < 9; d++) {
+                double ang = d * 2.3;
+                g.fill(new Ellipse2D.Double(hx + Math.cos(ang) * cr * 0.8 - r * 0.07, hy + Math.sin(ang) * cr * 0.8 - r * 0.07, r * 0.14, r * 0.14));
+            }
+        } else {
+            int core = kind == 0 ? 0xF2B01E : kind == 4 ? 0xE0A800 : 0xFFD94A;
+            double cr = r * (kind == 0 ? 0.5 : kind == 4 ? 0.3 : 0.28);
+            g.setPaint(new RadialGradientPaint((float) (hx - cr * 0.3), (float) (hy - cr * 0.3), (float) (cr * 1.4),
+                    new float[]{0f, 0.6f, 1f}, new Color[]{shade(blend(core, 0xFFFFFF, 0.45), dim), shade(core, dim), shade(blend(core, 0x000000, 0.4), dim)}));
+            g.fill(new Ellipse2D.Double(hx - cr, hy - cr, cr * 2, cr * 2));
+            g.setColor(new Color(110, 60, 0, 90));
+            for (int d = 0; d < 8; d++) {
+                double ang = d * 2.4;
+                double dd = cr * (0.2 + 0.6 * ((d * 37) % 10) / 10.0);
+                g.fill(new Ellipse2D.Double(hx + Math.cos(ang) * dd - cr * 0.06, hy + Math.sin(ang) * dd - cr * 0.06, cr * 0.12, cr * 0.12));
+            }
         }
         g.dispose();
     }
@@ -2283,9 +2392,11 @@ public class ThemeEffects {
         g.setColor(new Color(0, 0, 0, 40));
         g.fill(new Ellipse2D.Double(cx - r * 0.8, cy + r * 0.85, r * 1.6, r * 0.34));
         // основной цвет с объёмом: свет сверху слева
+        int variety = (int) (Math.abs(Math.round(cx * 7 + cy * 13)) % 3);     // красные, тёмно-красные и жёлто-красные яблоки
+        int[][] pal = {{0xF2584A, 0xD8322F, 0xA3202A, 0x6E1420}, {0xE04A48, 0xB32630, 0x861A28, 0x5A1020}, {0xF4A34A, 0xE0572F, 0xB63A26, 0x7A2418}};
         g.setPaint(new RadialGradientPaint((float) (cx - r * 0.38), (float) (cy - r * 0.42), (float) (r * 1.7),
                 new float[]{0f, 0.35f, 0.8f, 1f},
-                new Color[]{shade(0xF2584A, dim), shade(0xD8322F, dim), shade(0xA3202A, dim), shade(0x6E1420, dim)}));
+                new Color[]{shade(pal[variety][0], dim), shade(pal[variety][1], dim), shade(pal[variety][2], dim), shade(pal[variety][3], dim)}));
         g.fill(body);
         java.awt.Shape oldClip = g.getClip();
         g.clip(body);
@@ -2450,7 +2561,8 @@ public class ThemeEffects {
         g.fill(new Ellipse2D.Double(bx[i] - 9 * sc, by[i] + 14 * sc, 18 * sc * (0.5 + 0.5 * flap), 5 * sc));
         g.translate(bx[i], by[i]);
         g.rotate(heading);
-        Color wing = new Color(BUTTERFLY_COLORS[i % BUTTERFLY_COLORS.length]);
+        int[] speciesColor = {0xEE7B1C, 0x3F86E0, 0x7A2A2A, 0xF2D13B};
+        Color wing = new Color(speciesColor[i % 4]);
         Color wingLight = new Color(Math.min(255, wing.getRed() + 70), Math.min(255, wing.getGreen() + 70), Math.min(255, wing.getBlue() + 70));
         Color wingDark = new Color(wing.getRed() / 2, wing.getGreen() / 2, wing.getBlue() / 2);
         double big = 15 * sc;
@@ -2464,29 +2576,97 @@ public class ThemeEffects {
             hind.curveTo(big * 0.72, big * 1.0, big * 0.5, big * 0.95, big * 0.4, big * 1.05);
             hind.curveTo(big * 0.25, big * 0.85, 0, big * 0.55, 0, 0);
             hind.closePath();
-            g.setPaint(new GradientPaint(0f, 0f, wingDark, (float) (big * 0.9), (float) (big * 0.5), wingLight));
-            g.fill(hind);
-            // переднее крыло: широкий треугольник с загнутой вершиной
             java.awt.geom.Path2D fore = new java.awt.geom.Path2D.Double();
             fore.moveTo(0, -2 * sc);
             fore.curveTo(big * 0.35, -big * 1.0, big * 1.1, -big * 1.15, big * 1.25, -big * 0.7);
             fore.curveTo(big * 1.3, -big * 0.25, big * 0.8, big * 0.1, 0, big * 0.12);
             fore.closePath();
-            g.setPaint(new GradientPaint(0f, 0f, wingDark, (float) (big * 1.1), (float) (-big * 0.5), wing));
+            int sp = i % 4;      // 0 монарх, 1 голубянка, 2 адмирал, 3 махаон
+            Color forePrimary = sp == 2 ? new Color(0x2B1A16) : wing;
+            Color hindPrimary = sp == 2 ? new Color(0x2B1A16) : wing;
+            if (sp == 1) {      // голубой отлив: к краю темнее, у тела ярче
+                g.setPaint(new GradientPaint(0f, 0f, wingLight, (float) (big * 1.1), (float) (-big * 0.4), wingDark));
+            } else {
+                g.setPaint(new GradientPaint(0f, 0f, wingDark, (float) (big * 0.9), (float) (big * 0.5), hindPrimary == wing ? wingLight : hindPrimary));
+            }
+            if (sp == 3) {      // хвостики махаона
+                hind.moveTo(big * 0.4, big * 1.0);
+                hind.lineTo(big * 0.55, big * 1.45);
+                hind.lineTo(big * 0.7, big * 0.95);
+            }
+            g.fill(hind);
+            if (sp == 1) {
+                g.setPaint(new GradientPaint(0f, 0f, wingLight, (float) (big * 1.2), (float) (-big * 0.5), wingDark));
+            } else {
+                g.setPaint(new GradientPaint(0f, 0f, wingDark, (float) (big * 1.1), (float) (-big * 0.5), forePrimary == wing ? wing : forePrimary));
+            }
             g.fill(fore);
-            // светлые пятна и прожилки
-            g.setColor(new Color(255, 255, 255, 200));
-            g.fill(new Ellipse2D.Double(big * 0.85, -big * 0.82, 2.6 * sc, 2.6 * sc));
-            g.fill(new Ellipse2D.Double(big * 0.62, -big * 0.55, 1.8 * sc, 1.8 * sc));
-            g.fill(new Ellipse2D.Double(big * 0.55, big * 0.55, 2.0 * sc, 2.0 * sc));
-            g.setColor(new Color(0, 0, 0, 55));
-            g.setStroke(new BasicStroke((float) (0.55 * sc)));
-            g.draw(new Line2D.Double(1 * sc, -1 * sc, big * 1.05, -big * 0.7));
-            g.draw(new Line2D.Double(1 * sc, -1 * sc, big * 0.95, -big * 0.2));
-            g.draw(new Line2D.Double(1 * sc, 0, big * 0.7, big * 0.7));
-            // тёмная кайма
-            g.setColor(new Color(wingDark.getRed() / 2, wingDark.getGreen() / 2, wingDark.getBlue() / 2, 200));
-            g.setStroke(new BasicStroke((float) (1.1 * sc), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            java.awt.Shape clip0 = g.getClip();
+            java.awt.geom.Area both = new java.awt.geom.Area(fore);
+            both.add(new java.awt.geom.Area(hind));
+            g.clip(both);
+            g.setStroke(new BasicStroke((float) (0.6 * sc)));
+            if (sp == 0) {
+                // монарх: чёрные жилки, широкая чёрная кайма с белыми точками
+                g.setColor(new Color(20, 12, 8, 190));
+                for (int v = 0; v < 6; v++) {
+                    g.draw(new Line2D.Double(1 * sc, -0.5 * sc, big * 1.2, -big * (1.0 - v * 0.22)));
+                }
+                g.setStroke(new BasicStroke((float) (3.2 * sc)));
+                g.draw(fore);
+                g.draw(hind);
+                g.setColor(new Color(255, 255, 255, 220));
+                for (int v = 0; v < 7; v++) {
+                    g.fill(new Ellipse2D.Double(big * (0.35 + v * 0.12), -big * (1.0 - v * 0.04) + v * 0.3 * sc, 1.5 * sc, 1.5 * sc));
+                }
+                g.fill(new Ellipse2D.Double(big * 0.55, big * 0.8, 1.5 * sc, 1.5 * sc));
+            } else if (sp == 1) {
+                // голубянка: тёмная кайма и белая бахрома, переливчатая полоска
+                g.setColor(new Color(255, 255, 255, 60));
+                g.setStroke(new BasicStroke((float) (2.0 * sc)));
+                g.draw(new java.awt.geom.QuadCurve2D.Double(big * 0.15, -big * 0.15, big * 0.6, -big * 0.75, big * 1.05, -big * 0.8));
+                g.setColor(new Color(10, 20, 60, 200));
+                g.setStroke(new BasicStroke((float) (3.0 * sc)));
+                g.draw(fore);
+                g.draw(hind);
+                g.setColor(new Color(255, 255, 255, 190));
+                g.setStroke(new BasicStroke((float) (0.8 * sc), BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1f, new float[]{(float) (1.6 * sc), (float) (1.2 * sc)}, 0f));
+                g.draw(fore);
+                g.draw(hind);
+            } else if (sp == 2) {
+                // адмирал: тёмные крылья, красная полоса по диагонали, белые пятна у вершины
+                g.setColor(new Color(0xD8321E));
+                g.setStroke(new BasicStroke((float) (3.4 * sc), BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+                g.draw(new java.awt.geom.QuadCurve2D.Double(big * 0.25, -big * 0.2, big * 0.7, -big * 0.5, big * 1.15, -big * 0.45));
+                g.draw(new java.awt.geom.QuadCurve2D.Double(big * 0.35, big * 0.75, big * 0.55, big * 0.85, big * 0.65, big * 0.65));
+                g.setColor(new Color(255, 255, 255, 235));
+                g.fill(new Ellipse2D.Double(big * 0.8, -big * 1.0, 2.8 * sc, 2.0 * sc));
+                g.fill(new Ellipse2D.Double(big * 1.0, -big * 0.82, 2.0 * sc, 1.6 * sc));
+                g.fill(new Ellipse2D.Double(big * 0.7, -big * 0.85, 1.6 * sc, 1.4 * sc));
+            } else {
+                // махаон: чёрные полосы по жёлтому, синие пятна на задних крыльях
+                g.setColor(new Color(20, 14, 10, 230));
+                g.setStroke(new BasicStroke((float) (1.6 * sc)));
+                for (int v = 0; v < 4; v++) {
+                    g.draw(new Line2D.Double(1 * sc, -0.5 * sc, big * 1.1, -big * (0.95 - v * 0.27)));
+                }
+                g.setStroke(new BasicStroke((float) (3.0 * sc)));
+                g.draw(fore);
+                g.draw(hind);
+                g.setColor(new Color(0x3C7ADC));
+                for (int v = 0; v < 3; v++) {
+                    g.fill(new Ellipse2D.Double(big * (0.3 + v * 0.18), big * (0.62 - v * 0.04), 2.2 * sc, 1.6 * sc));
+                }
+                g.setColor(new Color(0xE8741E));
+                g.fill(new Ellipse2D.Double(big * 0.62, big * 0.72, 1.8 * sc, 1.8 * sc));
+            }
+            // чешуйчатый блеск у основания крыльев
+            g.setPaint(new RadialGradientPaint(new java.awt.geom.Point2D.Double(big * 0.15, -big * 0.1), (float) (big * 0.7),
+                    new float[]{0f, 1f}, new Color[]{new Color(20, 14, 10, 150), new Color(20, 14, 10, 0)}));
+            g.fill(new Ellipse2D.Double(-big * 0.6, -big * 0.8, big * 1.5, big * 1.6));
+            g.setClip(clip0);
+            g.setColor(new Color(20, 14, 10, 150));
+            g.setStroke(new BasicStroke((float) (0.9 * sc), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(fore);
             g.draw(hind);
             g.setTransform(keep);
