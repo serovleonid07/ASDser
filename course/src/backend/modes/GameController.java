@@ -34,6 +34,8 @@ public class GameController {
     private Puzzle puzzle = null;                  // текущая задача (null, если играем обычную партию)
     private int puzzleOutcome = PUZZLE_RUNNING;    // чем кончилась задача
     private int puzzleMoves = 0;                   // сколько ходов уже сделал человек
+    private final PuzzleSolver solver = new PuzzleSolver();   // точная защита соперника и проверка «решение ещё есть»
+    private boolean puzzleDeadEnd = false;         // задача прервана: после хода решения уже нет
     private int puzzleCaptures = 0;                // сколько гусей съела лиса (ходы человека)
 
     public GameController() {
@@ -69,12 +71,15 @@ public class GameController {
         puzzleOutcome = PUZZLE_RUNNING;
         puzzleMoves = 0;
         puzzleCaptures = 0;
+        puzzleDeadEnd = false;
+        solver.reset();
         ai.forgetHistory();
     }
 
     public boolean isPuzzle() { return puzzle != null; }
     public Puzzle getPuzzle() { return puzzle; }
     public int getPuzzleOutcome() { return puzzleOutcome; }
+    public boolean isPuzzleDeadEnd() { return puzzleDeadEnd; }
     public int getPuzzleCaptures() { return puzzleCaptures; }
 
     // Сколько ходов ещё осталось у человека.
@@ -208,7 +213,14 @@ public class GameController {
             updateResult();
             return;
         }
-        Move move = ai.chooseMove(state, aiDepth);
+        Move move = null;
+        if (puzzle != null && puzzleOutcome == PUZZLE_RUNNING) {
+            // В задаче соперник защищается как можно точнее, иначе её можно решить быстрее, чем заявлено.
+            move = solver.chooseReply(state, puzzle, puzzle.movesLimit - puzzleMoves, puzzleCaptures);
+        }
+        if (move == null) {
+            move = ai.chooseMove(state, aiDepth);
+        }
         if (move != null) {
             applyMove(move);
         }
@@ -282,6 +294,12 @@ public class GameController {
             }
         }
         checkPuzzle();
+        // Ход человека не привёл к успеху, и при лучшей защите решения уже нет: не мучаем, сразу заканчиваем.
+        if (puzzle != null && humanMoves && puzzleOutcome == PUZZLE_RUNNING
+                && !solver.stillSolvable(state, puzzle, puzzle.movesLimit - puzzleMoves, puzzleCaptures)) {
+            puzzleOutcome = PUZZLE_FAILED;
+            puzzleDeadEnd = true;
+        }
     }
 
     // Проверяет, решена ли задача или уже ясно, что не решена.

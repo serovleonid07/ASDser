@@ -60,6 +60,7 @@ public class GamePanel extends JLayeredPane {
     private final HudButton burger = new HudButton(0);
     private final HudButton undo = new HudButton(1);
     private final HudButton hint = new HudButton(2);
+    private final HudButton restart = new HudButton(3);
     private final JPanel drop = new JPanel() {
         @Override
         protected void paintComponent(Graphics g) {
@@ -79,6 +80,7 @@ public class GamePanel extends JLayeredPane {
         add(burger, PALETTE_LAYER);
         add(undo, PALETTE_LAYER);
         add(hint, PALETTE_LAYER);
+        add(restart, PALETTE_LAYER);
         add(drop, MODAL_LAYER);
         drop.setVisible(false);
         drop.setOpaque(false);
@@ -89,6 +91,10 @@ public class GamePanel extends JLayeredPane {
         undo.addActionListener(e -> {
             closeMenu();
             actions.undo();
+        });
+        restart.addActionListener(e -> {
+            closeMenu();
+            actions.restartPuzzle();
         });
         hint.addActionListener(e -> {
             closeMenu();
@@ -124,6 +130,7 @@ public class GamePanel extends JLayeredPane {
         boolean puzzle = actions.isPuzzle();
         undo.setVisible(!puzzle);
         hint.setVisible(!puzzle);
+        restart.setVisible(puzzle);
         undo.setEnabled(actions.canUndo());
         int left = actions.hintsLeft();
         hint.setBadge(left < 0 ? "∞" : String.valueOf(left));
@@ -151,6 +158,7 @@ public class GamePanel extends JLayeredPane {
         burger.setBounds(PAD, PAD, BTN, BTN);
         undo.setBounds(PAD + BTN + 8, PAD, BTN, BTN);
         hint.setBounds(PAD + 2 * (BTN + 8), PAD, BTN, BTN);
+        restart.setBounds(PAD + BTN + 8, PAD, BTN, BTN);
         int iw = Math.min(300, Math.max(220, w / 5));
         info.setSize(iw, 10);
         Dimension ip = info.getPreferredSize();
@@ -430,7 +438,7 @@ public class GamePanel extends JLayeredPane {
             setBorderPainted(false);
             setOpaque(false);
             setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-            setToolTipText(kind == 0 ? "Меню (F10)" : kind == 1 ? "Отменить ход (Ctrl+Z)" : "Подсказка (H)");
+            setToolTipText(kind == 0 ? "Меню (F10)" : kind == 1 ? "Отменить ход (Ctrl+Z)" : kind == 3 ? "Начать задачу заново" : "Подсказка (H)");
         }
 
         void setBadge(String text) {
@@ -468,6 +476,15 @@ public class GamePanel extends JLayeredPane {
                 head.moveTo(cx - 14, cy - 12);
                 head.lineTo(cx - 14, cy - 1);
                 head.lineTo(cx - 3, cy - 4);
+                head.closePath();
+                g.fill(head);
+            } else if (kind == 3) {
+                // Круговая стрелка «заново».
+                g.draw(new Arc2D.Double(cx - 11, cy - 11, 22, 22, 60, 280, Arc2D.OPEN));
+                Path2D head = new Path2D.Double();
+                head.moveTo(cx + 11, cy - 14);
+                head.lineTo(cx + 12, cy - 2);
+                head.lineTo(cx + 1, cy - 5);
                 head.closePath();
                 g.fill(head);
             } else {

@@ -1183,7 +1183,7 @@ public class ThemeEffects {
         return false;
     }
 
-    // Встряхивает крону: с неё сыплются листья (зимой снег), с левого дерева может упасть яблоко.
+    // Встряхивает крону: с неё сыплются листья (зимой снег), с этого дерева может упасть яблоко.
     private void shakeTree(int crown) {
         double cx = CROWNS[crown][0];
         double cy = CROWNS[crown][1];
@@ -1206,12 +1206,12 @@ public class ThemeEffects {
                         LEAF_COLORS[rnd.nextInt(LEAF_COLORS.length)], 70);
             }
         }
-        // На левом дереве растут яблоки: иногда одно падает от тряски.
-        if (crown == 0 && theme != Settings.THEME_WINTER && rnd.nextDouble() < 0.4) {
+        // Яблоко падает только с того дерева, которое трясут.
+        if (theme != Settings.THEME_WINTER && rnd.nextDouble() < 0.4) {
             int pick = -1;
             int seen = 0;
             for (int i = 0; i < APPLE_X.length; i++) {
-                if (!appleGone[i]) {
+                if (!appleGone[i] && APPLE_TREE[i] == crown) {
                     seen++;
                     if (rnd.nextInt(seen) == 0) {
                         pick = i;

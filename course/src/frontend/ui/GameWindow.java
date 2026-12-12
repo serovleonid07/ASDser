@@ -351,7 +351,8 @@ public class GameWindow extends JFrame {
             message = "Задача решена!";
             options = hasNext ? new String[]{"Следующая задача", "К списку задач"} : new String[]{"К списку задач"};
         } else {
-            message = "Не получилось. Цель: " + controller.getPuzzle().goalText() + ".";
+            message = (controller.isPuzzleDeadEnd() ? "Этот ход не ведёт к цели: при лучшей защите соперника задачу уже не решить. " : "Не получилось. ")
+                    + "Цель: " + controller.getPuzzle().goalText() + ".";
             options = new String[]{"Попробовать снова", "К списку задач"};
         }
         int choice = GameDialog.choose(this, solved ? "Отлично!" : "Задача не решена", message, options);
